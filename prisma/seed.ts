@@ -52,12 +52,16 @@ async function main() {
     create: { name: 'Wavelength', slug: 'wavelength' },
   })
 
-  // Bollywood Beats
-  await prisma.game.upsert({
-    where: { slug: 'bollywood-beats' },
-    update: {},
-    create: { name: 'Bollywood Beats', slug: 'bollywood-beats' },
-  })
+  // Bollywood Beats & Word/Party games
+  for (const g of [
+    { name: 'Scrabble', slug: 'scrabble' },
+    { name: 'Bollywood Beats', slug: 'bollywood-beats' },
+    { name: 'Taboo', slug: 'taboo' },
+    { name: 'Mafia', slug: 'mafia' },
+    { name: 'Spyfall', slug: 'spyfall' },
+  ]) {
+    await prisma.game.upsert({ where: { slug: g.slug }, update: {}, create: g })
+  }
 
   // Clear and re-seed each game's own dedicated word bank
   await prisma.fiveSecondRuleCard.deleteMany()

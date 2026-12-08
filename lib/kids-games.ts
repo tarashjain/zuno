@@ -293,6 +293,44 @@ export const KIDS_GAMES: KidsGame[] = [
     reminder: 'Answer quickly. Make it wrong — and make it silly!',
     mistakeLabel: 'Correct answer — out!',
   },
+  {
+    slug: 'simon-says',
+    name: 'Simon Says',
+    emoji: '🔴',
+    description: 'Watch the coloured pads light up in order, then repeat the growing pattern from memory!',
+    rules: [
+      'Watch closely as the 4 coloured pads flash and play tones in a sequence.',
+      'Tap the pads back in the exact same order. Every round adds one more step!',
+      'In solo mode, push your streak as far as you can.',
+      'In multiplayer, players take turns on the same device — miss a step and you are out. Last player standing wins!',
+    ],
+    examples: [
+      { question: 'Level 1 flashes: Red → Blue', answer: 'Tap Red, then Blue!' },
+      { question: 'Level 2 flashes: Red → Blue → Yellow', answer: 'Tap Red, Blue, then Yellow!' },
+    ],
+    prompts: [],
+    reminder: 'Watch the pattern, then tap it back in order!',
+    mistakeLabel: '',
+  },
+  {
+    slug: 'twenty-questions',
+    name: '20 Questions',
+    emoji: '❓',
+    description: 'One player holds a secret card — everyone else gets 20 yes-or-no questions to guess what it is!',
+    rules: [
+      'One player is the Thinker and secretly peeks at the mystery word on screen.',
+      'Everyone else takes turns asking yes-or-no questions (e.g. "Is it alive?", "Can you eat it?").',
+      'The Thinker taps Yes, No, or Maybe after each question to track the 20-question limit.',
+      'Guess the word in 20 questions or fewer to score a point — stump the group and the Thinker scores!',
+    ],
+    examples: [
+      { question: 'Is it bigger than a backpack?', answer: 'Yes! (19 questions left)' },
+      { question: 'Can it swim?', answer: 'Yes! (18 questions left)' },
+    ],
+    prompts: [],
+    reminder: 'Ask clever yes-or-no questions before all 20 run out!',
+    mistakeLabel: '',
+  },
 ]
 
 export function getKidsGame(slug: string) {

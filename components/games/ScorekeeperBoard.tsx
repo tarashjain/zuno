@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { submitRoundScores } from '@/app/actions/score'
 import { useLiveBoard } from '@/components/room/useLiveBoard'
+import { BTN, GameToast, ScoreStrip, StatusBanner } from '@/components/games/GameUI'
 
 type ScoreEntry = { points: number; round: number; notes?: string | null }
 type Player = { id: number; guestName: string; scores: ScoreEntry[] }
@@ -95,23 +96,24 @@ export default function ScorekeeperBoard({
   }
 
   return (
-    <div>
-      {/* Leaderboard */}
-      <div className="flex gap-3 flex-wrap mb-6">
-        {sortedPlayers.map((p, i) => (
-          <div key={p.id} className="bg-white border-2 border-[var(--border)] rounded-xl px-4 py-3 min-w-[90px] text-center">
-            {i === 0 && <div className="text-xs font-bold text-[var(--accent)] mb-1">👑 LEAD</div>}
-            <div className="text-xs font-bold text-[var(--muted)] uppercase tracking-wide mb-1">{p.guestName}</div>
-            <div className="text-2xl font-mono text-[var(--accent)]">{totals.get(p.id) ?? 0}</div>
-          </div>
-        ))}
-      </div>
+    <div className="space-y-5">
+      <StatusBanner
+        eyebrow="📝 Score Keeper"
+        title={`Round ${round}`}
+        subtitle="Enter each player's round score (negative numbers allowed) to update totals."
+      />
 
-      <div className="inline-flex items-center gap-2 bg-[var(--ink)] text-[var(--paper)] text-xs font-bold tracking-widest uppercase px-4 py-2 rounded-full mb-5">
-        📝 Round {round}
-      </div>
+      <ScoreStrip
+        items={sortedPlayers.map((p, i) => ({
+          id: p.id,
+          name: p.guestName,
+          score: totals.get(p.id) ?? 0,
+          badge: i === 0 && (totals.get(p.id) ?? 0) !== 0 ? '👑 Lead' : undefined,
+          highlighted: i === 0 && (totals.get(p.id) ?? 0) !== 0,
+        }))}
+      />
 
-      <div className="bg-white border-2 border-[var(--border)] rounded-xl overflow-x-auto mb-5">
+      <div className="bg-white border-2 border-[var(--border)] rounded-2xl overflow-x-auto">
         <table className="w-full min-w-[420px]">
           <thead>
             <tr className="bg-[var(--cream)] border-b-2 border-[var(--border)]">
@@ -144,23 +146,15 @@ export default function ScorekeeperBoard({
         </table>
       </div>
 
-      <div className="bg-[var(--cream)] border-2 border-[var(--border)] rounded-xl p-3 mb-5 text-xs font-semibold text-[var(--muted)]">
-        Enter each player&rsquo;s score for the round (negative numbers allowed) and complete the round to add it to their running total.
-      </div>
-
       <button
         onClick={completeRound}
         disabled={saving}
-        className="w-full py-3 bg-[var(--accent)] text-white rounded-xl font-bold text-base hover:brightness-110 disabled:opacity-50 transition-all shadow-[0_2px_0_#b83208]"
+        className={`w-full ${BTN.primary}`}
       >
         {saving ? 'Saving…' : `Complete Round ${round} →`}
       </button>
 
-      {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-[var(--ink)] text-[var(--paper)] text-sm font-bold px-5 py-3 rounded-full z-50 shadow-lg">
-          {toast}
-        </div>
-      )}
+      <GameToast message={toast} />
     </div>
   )
 }

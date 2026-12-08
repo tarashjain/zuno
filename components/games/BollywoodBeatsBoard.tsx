@@ -4,6 +4,7 @@ import { getAllBollywoodSongs } from '@/app/actions/bollywood-beats'
 import { getSpinRotation, SPIN_DURATION_MS } from '@/lib/bollywood-beats'
 import { shuffle } from '@/lib/shuffle'
 import BollywoodBeatsWheel from './BollywoodBeatsWheel'
+import { BTN, GameHero, GameOverCard } from '@/components/games/GameUI'
 
 type Song = { id: number; title: string; movie: string; era: string }
 type Player = { id: number; guestName: string }
@@ -202,8 +203,11 @@ export default function BollywoodBeatsBoard({ players: roomPlayers = [] }: { pla
 
     return (
       <div className="max-w-lg mx-auto">
-        <h2 className="text-3xl font-black mb-1">🎬 Bollywood Beats</h2>
-        <p className="text-[var(--muted)] text-sm mb-6">Assign players to teams, then start.</p>
+        <GameHero
+          emoji="🎵"
+          title="Bollywood Beats"
+          description="Assign players to two teams, spin the era wheel, and act out Bollywood songs without speaking or humming."
+        />
 
         {/* Team name inputs */}
         <div className="grid grid-cols-2 gap-3 mb-5">
@@ -427,32 +431,35 @@ export default function BollywoodBeatsBoard({ players: roomPlayers = [] }: { pla
   // ─── GAMEOVER ─────────────────────────────────────────────────────────────
   const winner = teamACards > teamBCards ? teamAName : teamBCards > teamACards ? teamBName : null
   return (
-    <div className="flex flex-col items-center gap-6 text-center max-w-sm mx-auto">
-      <div className="text-6xl">{winner ? '🏆' : '🤝'}</div>
-      <h2 className="text-4xl font-black">{winner ? `${winner} wins!` : "It's a tie!"}</h2>
-      <div className="w-full bg-[var(--surface)] border-2 border-[var(--border)] rounded-2xl divide-y divide-[var(--border)]">
-        {[{ name: teamAName, cards: teamACards }, { name: teamBName, cards: teamBCards }]
-          .sort((a, b) => b.cards - a.cards)
-          .map((t, i) => (
-            <div key={t.name} className={`flex items-center justify-between px-5 py-4 ${i === 0 && winner ? 'bg-yellow-50' : ''}`}>
-              <span className="font-black">{i === 0 && winner ? '🏆 ' : ''}{t.name}</span>
-              <span className="text-2xl font-black text-[var(--accent)]">{t.cards} cards</span>
-            </div>
-          ))}
-      </div>
-      <button
-        onClick={() => {
-          setPhase('setup')
-          setTeamACards(0); setTeamBCards(0)
-          setActorIdxA(0); setActorIdxB(0)
-          setRoundsA(0); setRoundsB(0)
-          setPool({}); setSelectedEra(null); setSelectedSlot(null); setCurrentSong(null); setGotIt(null)
-          setAssignments(Object.fromEntries(roomPlayers.map(p => [p.id, null])))
-        }}
-        className="w-full py-3 border-2 border-[var(--border)] font-bold rounded-2xl hover:border-[var(--accent)] transition-all"
+    <div className="max-w-md mx-auto">
+      <GameOverCard
+        emoji={winner ? '🏆' : '🤝'}
+        title={winner ? `${winner} wins!` : "It's a tie!"}
       >
-        Play Again
-      </button>
+        <div className="w-full bg-white/10 rounded-xl divide-y divide-white/10 text-left">
+          {[{ name: teamAName, cards: teamACards }, { name: teamBName, cards: teamBCards }]
+            .sort((a, b) => b.cards - a.cards)
+            .map((t, i) => (
+              <div key={t.name} className="flex items-center justify-between px-5 py-3.5">
+                <span className="font-black">{i === 0 && winner ? '🏆 ' : ''}{t.name}</span>
+                <span className="text-xl font-mono font-black text-[var(--accent)]">{t.cards} cards</span>
+              </div>
+            ))}
+        </div>
+        <button
+          onClick={() => {
+            setPhase('setup')
+            setTeamACards(0); setTeamBCards(0)
+            setActorIdxA(0); setActorIdxB(0)
+            setRoundsA(0); setRoundsB(0)
+            setPool({}); setSelectedEra(null); setSelectedSlot(null); setCurrentSong(null); setGotIt(null)
+            setAssignments(Object.fromEntries(roomPlayers.map(p => [p.id, null])))
+          }}
+          className={`w-full ${BTN.primary}`}
+        >
+          Play Again
+        </button>
+      </GameOverCard>
     </div>
   )
 }

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { submitHundredPointsEntry, completeHundredPointsRound, type HundredPointsPublic } from '@/app/actions/hundred-points'
 import { useLiveBoard } from '@/components/room/useLiveBoard'
+import { BTN, GameAlert, GameOverCard, ScoreStrip, StatusBanner } from '@/components/games/GameUI'
 
 type Player = { id: number; guestName: string; scores: { points: number; round: number; notes?: string | null }[] }
 type Session = { id: string; mode: string }
@@ -95,40 +96,40 @@ export default function HundredPointsBoard({
   }
 
   return (
-    <div>
-      {/* Standings */}
-      <div className="flex gap-3 flex-wrap mb-6">
-        {sortedPlayers.map(p => {
+    <div className="space-y-5">
+      {!finished && (
+        <StatusBanner
+          eyebrow="💯 100 Points"
+          title={`Round ${boardState.round}`}
+          subtitle="Hit 100 points and you're out — last player standing wins."
+        />
+      )}
+
+      <ScoreStrip
+        items={sortedPlayers.map(p => {
           const out = isEliminated(p)
           const won = boardState.winnerIds?.includes(p.id)
-          return (
-            <div key={p.id} className={`bg-white border-2 rounded-xl px-4 py-3 min-w-[110px] text-center ${out ? 'border-[var(--border)] opacity-50' : 'border-[var(--border)]'}`}>
-              {won && <div className="text-xs font-bold text-[var(--accent)] mb-1">👑 WINNER</div>}
-              {out && !won && <div className="text-xs font-bold text-red-500 mb-1">OUT</div>}
-              <div className="text-xs font-bold text-[var(--muted)] uppercase tracking-wide mb-1">{p.guestName}</div>
-              <div className="text-2xl font-mono text-[var(--accent)]">{total(p)}</div>
-            </div>
-          )
+          return {
+            id: p.id,
+            name: p.guestName,
+            score: total(p),
+            badge: won ? '👑 Winner' : out ? 'Out' : undefined,
+            highlighted: !!won,
+            muted: out && !won,
+          }
         })}
-      </div>
+      />
 
       {finished ? (
-        <div className="bg-[var(--cream)] border-2 border-[var(--border)] rounded-xl p-5 text-center mb-5">
-          <div className="text-3xl mb-2">🎉</div>
-          <p className="font-bold text-lg">
-            {boardState.winnerIds && boardState.winnerIds.length > 0
-              ? `Winner: ${boardState.winnerIds.map(id => players.find(p => p.id === id)?.guestName).filter(Boolean).join(' & ')}`
-              : 'Game Over'}
-          </p>
-        </div>
+        <GameOverCard
+          title={boardState.winnerIds && boardState.winnerIds.length > 0
+            ? `Winner: ${boardState.winnerIds.map(id => players.find(p => p.id === id)?.guestName).filter(Boolean).join(' & ')}`
+            : 'Game Over'}
+        />
       ) : (
         <>
-          <div className="inline-flex items-center gap-2 bg-[var(--ink)] text-[var(--paper)] text-xs font-bold tracking-widest uppercase px-4 py-2 rounded-full mb-5">
-            💯 Round {boardState.round}
-          </div>
-
           {isLocal ? (
-            <div className="bg-white border-2 border-[var(--border)] rounded-xl overflow-x-auto mb-5">
+            <div className="bg-white border-2 border-[var(--border)] rounded-2xl overflow-x-auto">
               <table className="w-full min-w-[380px]">
                 <thead>
                   <tr className="bg-[var(--cream)] border-b-2 border-[var(--border)]">
@@ -189,17 +190,11 @@ export default function HundredPointsBoard({
             </div>
           )}
 
-          <div className="bg-[var(--cream)] border-2 border-[var(--border)] rounded-xl p-3 mb-5 text-xs font-semibold text-[var(--muted)] space-y-1">
-            <p>Each round, every player enters their own points for that round.</p>
-            <p>Once a player's running total reaches 100 or more, they're out.</p>
-            <p>Play continues until one player is left standing — they win.</p>
-          </div>
-
           {(isLocal || isHost) && (
             <button
               onClick={completeRound}
               disabled={saving || (!isLocal && !allEntriesIn)}
-              className="w-full py-3 bg-[var(--accent)] text-white rounded-xl font-bold hover:brightness-110 disabled:opacity-50 transition-all shadow-[0_2px_0_#b83208]"
+              className={`w-full ${BTN.primary}`}
             >
               {saving ? 'Saving…' : `Complete Round ${boardState.round} →`}
             </button>
@@ -207,7 +202,7 @@ export default function HundredPointsBoard({
         </>
       )}
 
-      {error && <p className="mt-4 text-center text-sm font-bold text-red-600">{error}</p>}
+      <GameAlert message={error} />
     </div>
   )
 }

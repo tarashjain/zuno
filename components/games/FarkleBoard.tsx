@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { submitScore } from '@/app/actions/score'
 import { useLiveBoard } from '@/components/room/useLiveBoard'
+import { BTN, GameCard, GameToast, ScoreStrip, StatusBanner } from '@/components/games/GameUI'
 
 type Player = { id: number; guestName: string; scores: { points: number; round: number; notes?: string | null }[] }
 type Session = { id: string }
@@ -230,26 +231,24 @@ export default function FarkleBoard({
   }
 
   return (
-    <div>
-      <div className="flex gap-3 flex-wrap mb-6">
-        {sorted.map((p, i) => (
-          <div key={p.id} className="bg-white border-2 border-[var(--border)] rounded-xl px-4 py-3 min-w-[90px] text-center">
-            {i === 0 && <div className="text-xs font-bold text-[var(--accent)] mb-1">LEAD</div>}
-            <div className="text-xs font-bold text-[var(--muted)] uppercase tracking-wide mb-1">{p.guestName}</div>
-            <div className="text-2xl font-mono font-medium text-[var(--accent)]">{total(p)}</div>
-          </div>
-        ))}
-      </div>
+    <div className="space-y-5">
+      <StatusBanner
+        eyebrow="🎲 Farkle"
+        title={`Round ${boardState.round}`}
+        subtitle="1 = 100 · 5 = 50 · Triples = face × 100 (1s = 1000) · Straight / 3 Pairs = 1500 · 2 Triples = 2500"
+      />
 
-      <div className="inline-flex items-center gap-2 bg-[var(--ink)] text-[var(--paper)] text-xs font-bold tracking-widest uppercase px-4 py-2 rounded-full mb-5">
-        Farkle Round {boardState.round}
-      </div>
+      <ScoreStrip
+        items={sorted.map((p, i) => ({
+          id: p.id,
+          name: p.guestName,
+          score: total(p),
+          badge: i === 0 && total(p) > 0 ? '👑 Lead' : undefined,
+          highlighted: i === 0 && total(p) > 0,
+        }))}
+      />
 
-      <div className="bg-[var(--cream)] border-2 border-[var(--border)] rounded-xl p-4 mb-5 text-xs sm:text-sm font-semibold text-[var(--muted)]">
-        Scoring: single 1 = 100, single 5 = 50, triples = face value x 100, triple 1s = 1000, straight = 1500, three pairs = 1500, two triples = 2500.
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {players.map((p) => {
           const turn = getTurn(p.id)
           const selectedDice = turn.dice.filter(d => turn.selected.includes(d.id))
@@ -259,13 +258,13 @@ export default function FarkleBoard({
           const canBank = !loading[p.id] && turn.turnPoints > 0
 
           return (
-            <div key={p.id} className="bg-white border-2 border-[var(--border)] rounded-xl p-4">
+            <GameCard key={p.id} className="p-4">
               <div className="flex justify-between items-start gap-3 mb-4">
                 <div>
                   <span className="font-extrabold text-lg block">{p.guestName}</span>
                   <span className="text-xs text-[var(--muted)] font-semibold">Turn: {turn.turnPoints} pts</span>
                 </div>
-                <span className="font-mono text-2xl text-[var(--accent)]">{total(p)}</span>
+                <span className="font-mono text-2xl font-bold tabular-nums text-[var(--accent)]">{total(p)}</span>
               </div>
 
               <div className="grid grid-cols-6 gap-2 mb-3">
@@ -278,7 +277,7 @@ export default function FarkleBoard({
                       type="button"
                       onClick={() => die.value > 0 && toggleDie(p.id, die.id)}
                       disabled={!turn.hasRolled || die.value === 0 || loading[p.id]}
-                      className={`aspect-square rounded-lg border-2 font-mono text-lg font-bold transition-all
+                      className={`aspect-square rounded-xl border-2 font-mono text-lg font-bold transition-all
                         ${selected
                           ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
                           : 'bg-[var(--paper)] border-[var(--border)] text-[var(--ink)]'
@@ -307,28 +306,28 @@ export default function FarkleBoard({
                 <button
                   onClick={() => roll(p.id)}
                   disabled={!canRoll}
-                  className="bg-[var(--ink)] text-[var(--paper)] px-3 py-2 rounded-lg font-bold text-sm hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                  className={`text-sm py-2.5 px-3 ${BTN.dark}`}
                 >
                   {turn.turnPoints > 0 && turn.dice.length === 0 ? 'Roll Hot Dice' : 'Roll'}
                 </button>
                 <button
                   onClick={() => keepSelected(p.id)}
                   disabled={!canKeep}
-                  className="bg-[#2563eb] text-white px-3 py-2 rounded-lg font-bold text-sm hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                  className={`text-sm py-2.5 px-3 ${BTN.primary}`}
                 >
                   Keep Dice
                 </button>
                 <button
                   onClick={() => bank(p.id)}
                   disabled={!canBank}
-                  className="bg-[#16a34a] text-white px-3 py-2 rounded-lg font-bold text-sm shadow-[0_2px_0_#166534] hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                  className={`text-sm py-2.5 px-3 ${BTN.success}`}
                 >
                   Bank
                 </button>
                 <button
                   onClick={() => farkle(p.id)}
                   disabled={loading[p.id]}
-                  className="bg-[#dc2626] text-white px-3 py-2 rounded-lg font-bold text-sm shadow-[0_2px_0_#991b1b] hover:brightness-110 disabled:opacity-50 transition-all"
+                  className={`text-sm py-2.5 px-3 ${BTN.danger}`}
                 >
                   Farkle
                 </button>
@@ -349,23 +348,19 @@ export default function FarkleBoard({
                   </div>
                 ) : null
               })()}
-            </div>
+            </GameCard>
           )
         })}
       </div>
 
       <button
         onClick={() => setBoardState({ ...boardState, round: boardState.round + 1 })}
-        className="w-full py-3 bg-[var(--cream)] border-2 border-[var(--border)] rounded-xl font-bold hover:border-[var(--ink)] transition-colors"
+        className={`w-full ${BTN.secondary}`}
       >
-        Next Round
+        Next Round →
       </button>
 
-      {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-[var(--ink)] text-[var(--paper)] text-sm font-bold px-5 py-3 rounded-full z-50 shadow-lg animate-bounce">
-          {toast}
-        </div>
-      )}
+      <GameToast message={toast} />
     </div>
   )
 }

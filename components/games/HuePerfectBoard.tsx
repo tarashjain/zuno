@@ -1,8 +1,9 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import Link from 'next/link'
 import { saveKidsSession } from '@/app/actions/kids-session'
+import { KidsGameBar, KidsLobby } from '@/components/games/KidsLobby'
+import { BTN, GameOverCard } from '@/components/games/GameUI'
 
 function hsbToRgb(h: number, s: number, v: number): [number, number, number] {
   s /= 100; v /= 100
@@ -99,9 +100,7 @@ function ColorSwatch({ h, s, v, label, size = 120 }: { h: number; s: number; v: 
 }
 
 export default function HuePerfectBoard() {
-  const [inputName, setInputName] = useState('')
   const [pendingPlayers, setPendingPlayers] = useState<string[]>([])
-  const [addError, setAddError] = useState('')
   const [difficulty, setDifficulty] = useState<Difficulty>('easy')
   const [totalRounds, setTotalRounds] = useState(5)
 
@@ -225,89 +224,17 @@ export default function HuePerfectBoard() {
     }
   }
 
-  const btn = 'px-5 py-3 rounded-xl font-bold transition-colors'
-
-  function handleAdd() {
-    const name = inputName.trim()
-    if (!name || pendingPlayers.length >= 8) return
-    if (pendingPlayers.some(p => p.toLowerCase() === name.toLowerCase())) {
-      setAddError(`"${name}" is already added — use a different name.`); return
-    }
-    setAddError('')
-    setPendingPlayers([...pendingPlayers, name])
-    setInputName('')
-  }
-
   if (phase === 'setup') return (
-    <main className="max-w-2xl mx-auto p-6 md:p-10">
-      {/* Header — matches lobby style */}
-      <div className="flex flex-wrap items-baseline gap-2 sm:gap-3 mb-6 pb-4 border-b-2 border-[var(--ink)]">
-        <Link href="/" className="text-3xl font-extrabold tracking-tight leading-none">
-          ZU<span className="text-[var(--accent)]">N</span>O
-        </Link>
-        <span className="text-[var(--muted)] font-semibold text-sm break-words">| Hue Perfect</span>
-      </div>
-
-      {/* Kids n Play banner */}
-      <div className="bg-[var(--cream)] border-2 border-[var(--border)] rounded-xl p-4 mb-6 flex items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-widest text-[var(--muted)]">Kids n Play</p>
-          <p className="text-sm font-semibold mt-1">Add every player below on this device — no code needed.</p>
-        </div>
-        <span className="text-4xl">🎨</span>
-      </div>
-
-      {/* Two-column grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {/* Add Player */}
-        <div className="bg-white border-2 border-[var(--border)] rounded-xl p-5">
-          <h2 className="text-lg font-extrabold mb-4">Add Player</h2>
-          <div className="flex flex-col gap-3">
-            <input
-              type="text"
-              placeholder="Player name…"
-              value={inputName}
-              maxLength={24}
-              onChange={e => { setInputName(e.target.value); setAddError('') }}
-              onKeyDown={e => e.key === 'Enter' && handleAdd()}
-              className="p-3 border-2 border-[var(--border)] rounded-xl bg-[var(--paper)] font-semibold outline-none focus:border-[var(--accent)] transition-colors"
-            />
-            <button
-              type="button"
-              onClick={handleAdd}
-              disabled={!inputName.trim() || pendingPlayers.length >= 8}
-              className="bg-[#16a34a] text-white py-3 rounded-xl font-bold hover:brightness-110 disabled:opacity-50 transition-all shadow-[0_2px_0_#166534]"
-            >
-              Add Player
-            </button>
-            {addError && <p className="text-xs font-bold text-[#dc2626] text-center">{addError}</p>}
-          </div>
-        </div>
-
-        {/* Players + config + start */}
-        <div className="bg-[var(--cream)] border-2 border-[var(--border)] rounded-xl p-5">
-          <h2 className="text-lg font-extrabold mb-4">
-            Players{' '}
-            <span className="text-[var(--muted)] font-semibold text-base">({pendingPlayers.length})</span>
-          </h2>
-          {pendingPlayers.length === 0 ? (
-            <p className="text-sm text-[var(--muted)] font-semibold mb-4">No players yet…</p>
-          ) : (
-            <ul className="space-y-2 mb-4">
-              {pendingPlayers.map((name, i) => (
-                <li key={i} className="flex items-center justify-between gap-2 font-bold bg-white border-2 border-[var(--border)] rounded-lg px-3 py-2">
-                  <span className="flex items-center gap-2 truncate"><span>👤</span> {name}</span>
-                  <button type="button" aria-label={`Remove ${name}`}
-                    onClick={() => setPendingPlayers(pendingPlayers.filter((_, j) => j !== i))}
-                    className="flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-full text-[var(--muted)] hover:bg-red-100 hover:text-red-600 transition-colors text-lg leading-none">
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {/* Rounds */}
+    <KidsLobby
+      slug="hue-perfect"
+      name="Hue Perfect"
+      emoji="🎨"
+      subtitle="Add every player below on this device — no code needed."
+      players={pendingPlayers}
+      onPlayersChange={setPendingPlayers}
+      onStart={() => pendingPlayers.length > 0 && startGame(pendingPlayers)}
+      settings={
+        <>
           <p className="text-xs font-bold uppercase tracking-widest text-[var(--muted)] mb-2">Rounds</p>
           <div className="flex gap-2 mb-4">
             {ROUNDS_OPTIONS.map(r => (
@@ -318,7 +245,6 @@ export default function HuePerfectBoard() {
             ))}
           </div>
 
-          {/* Memorise time */}
           <p className="text-xs font-bold uppercase tracking-widest text-[var(--muted)] mb-2">Memorise time</p>
           <div className="flex gap-2 flex-wrap mb-5">
             {(['easy', 'medium', 'hard'] as Difficulty[]).map(d => (
@@ -328,40 +254,30 @@ export default function HuePerfectBoard() {
               </button>
             ))}
             <button type="button" onClick={() => setDifficulty('nightmare')}
-              className={`px-3 py-2 rounded-lg font-bold border text-sm ${difficulty === 'nightmare' ? 'bg-gray-900 text-white border-gray-900' : 'bg-white border-gray-400 text-gray-700'}`}>
+              className={`px-3 py-2 rounded-lg font-bold border text-sm ${difficulty === 'nightmare' ? 'bg-[var(--ink)] text-white border-[var(--ink)]' : 'bg-white border-[var(--border)] text-[var(--ink)]'}`}>
               💀 Nightmare ({MEMORIZE_SECS.nightmare}s + flash)
             </button>
           </div>
-
-          <button
-            onClick={() => pendingPlayers.length > 0 && startGame(pendingPlayers)}
-            disabled={pendingPlayers.length === 0}
-            className="w-full bg-[var(--accent)] text-white py-3 rounded-xl font-bold hover:brightness-110 disabled:opacity-50 transition-all shadow-[0_2px_0_#b83208]"
-          >
-            Start Game →
-          </button>
-        </div>
-      </div>
-
-      <p className="text-center text-xs text-[var(--muted)] font-semibold mt-6">
-        Add everyone playing on this device, then hit Start Game.
-      </p>
-    </main>
+        </>
+      }
+    />
   )
 
   if (phase === 'between') return (
-    <main className="max-w-2xl mx-auto px-4 py-8 md:py-12 text-center">
-      <p className="text-sm font-bold text-[var(--accent)] mb-6">Round {currentRound} of {totalRounds}</p>
-      <div className="text-6xl mb-4">🎨</div>
-      <h2 className="text-3xl font-black mb-3">Pass to {players[currentPlayer]}</h2>
-      <p className="text-[var(--muted)] mb-10 text-lg">
-        Hand the device to <span className="font-bold text-[var(--fg)]">{players[currentPlayer]}</span>.
-        When ready, tap below — you&apos;ll have {MEMORIZE_SECS[difficulty]} seconds to memorise the colour
-        {difficulty === 'nightmare' && <span className="font-bold text-gray-800"> (after a white flash 💀)</span>}.
-      </p>
-      <button onClick={() => goToMemorize(target, difficulty)} className={`${btn} bg-[var(--accent)] text-white text-lg`}>
-        I&apos;m ready →
-      </button>
+    <main className="max-w-2xl mx-auto px-4 py-8 md:py-12">
+      <KidsGameBar slug="hue-perfect" name="Hue Perfect" emoji="🎨" meta={`Round ${currentRound} / ${totalRounds}`} />
+      <div className="text-center">
+        <div className="text-6xl mb-4">🎨</div>
+        <h2 className="text-3xl font-black mb-3">Pass to {players[currentPlayer]}</h2>
+        <p className="text-[var(--muted)] mb-8 text-lg">
+          Hand the device to <span className="font-bold text-[var(--ink)]">{players[currentPlayer]}</span>.
+          When ready, tap below — you&apos;ll have {MEMORIZE_SECS[difficulty]} seconds to memorise the colour
+          {difficulty === 'nightmare' && <span className="font-bold text-[var(--ink)]"> (after a white flash 💀)</span>}.
+        </p>
+        <button onClick={() => goToMemorize(target, difficulty)} className={`text-lg ${BTN.primary}`}>
+          I&apos;m ready →
+        </button>
+      </div>
       <LiveScores players={players} scores={scores} currentPlayer={currentPlayer} />
     </main>
   )
@@ -369,27 +285,29 @@ export default function HuePerfectBoard() {
   if (phase === 'memorize') {
     if (isFlashing) return <div className="fixed inset-0 bg-white z-50" />
     return (
-      <main className="max-w-2xl mx-auto px-4 py-8 md:py-12 text-center">
-        <p className="text-sm font-bold text-[var(--accent)] mb-2">Round {currentRound} of {totalRounds} · {players[currentPlayer]}</p>
-        <p className="text-[var(--muted)] mb-6 font-medium text-lg">Memorise this colour!</p>
-        <div className="rounded-3xl mx-auto mb-8 border border-[var(--border)]"
-          style={{ background: hsbToCss(target.h, target.s, target.v), width: 240, height: 240 }} />
-        <div className="text-7xl font-black tabular-nums text-[var(--accent)]">{countdown}</div>
-        <p className="text-sm text-[var(--muted)] mt-2">seconds left</p>
+      <main className="max-w-2xl mx-auto px-4 py-8 md:py-12">
+        <KidsGameBar slug="hue-perfect" name="Hue Perfect" emoji="🎨" meta={`Round ${currentRound} / ${totalRounds} · ${players[currentPlayer]}`} />
+        <div className="text-center">
+          <p className="text-[var(--muted)] mb-6 font-semibold text-lg">Memorise this colour!</p>
+          <div className="rounded-3xl mx-auto mb-8 border-2 border-[var(--border)]"
+            style={{ background: hsbToCss(target.h, target.s, target.v), width: 240, height: 240 }} />
+          <div className="text-7xl font-black tabular-nums text-[var(--accent)]">{countdown}</div>
+          <p className="text-sm text-[var(--muted)] mt-2">seconds left</p>
+        </div>
       </main>
     )
   }
 
   if (phase === 'recreate') return (
     <main className="max-w-2xl mx-auto px-4 py-8 md:py-12">
-      <p className="text-sm font-bold text-[var(--accent)] mb-2">Round {currentRound} of {totalRounds} · {players[currentPlayer]}</p>
+      <KidsGameBar slug="hue-perfect" name="Hue Perfect" emoji="🎨" meta={`Round ${currentRound} / ${totalRounds} · ${players[currentPlayer]}`} />
       <h2 className="text-2xl font-black mb-1">Recreate the colour</h2>
       <p className="text-[var(--muted)] mb-5">Use the sliders to match what you saw.</p>
 
-      <div className="rounded-3xl mb-6 border border-[var(--border)]"
+      <div className="rounded-3xl mb-6 border-2 border-[var(--border)]"
         style={{ background: hsbToCss(guess.h, guess.s, guess.v), height: 160 }} />
 
-      <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 space-y-6 mb-6">
+      <div className="bg-[var(--surface)] border-2 border-[var(--border)] rounded-2xl p-5 space-y-6 mb-6">
         {/* Hue */}
         <div>
           <div className="flex justify-between text-sm font-bold mb-3">
@@ -435,7 +353,7 @@ export default function HuePerfectBoard() {
         </div>
       </div>
 
-      <button onClick={submitGuess} className={`${btn} bg-[var(--accent)] text-white w-full sm:w-auto`}>
+      <button onClick={submitGuess} className={`w-full sm:w-auto ${BTN.primary}`}>
         Submit guess →
       </button>
       <LiveScores players={players} scores={scores} currentPlayer={currentPlayer} />
@@ -447,7 +365,7 @@ export default function HuePerfectBoard() {
     const isLastTurn = currentPlayer === players.length - 1 && currentRound === totalRounds
     return (
       <main className="max-w-2xl mx-auto px-4 py-8 md:py-12">
-        <p className="text-sm font-bold text-[var(--accent)] mb-4">Round {currentRound} · {players[currentPlayer]}</p>
+        <KidsGameBar slug="hue-perfect" name="Hue Perfect" emoji="🎨" meta={`Round ${currentRound} · ${players[currentPlayer]}`} />
         <h2 className="text-2xl font-black mb-6">{grade}</h2>
 
         <div className="grid grid-cols-2 gap-4 mb-6">
@@ -455,15 +373,15 @@ export default function HuePerfectBoard() {
           <ColorSwatch h={guess.h} s={guess.s} v={guess.v} label="Your guess" />
         </div>
 
-        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 mb-6 space-y-3">
+        <div className="bg-[var(--surface)] border-2 border-[var(--border)] rounded-2xl p-5 mb-6 space-y-3">
           <div className="flex justify-between items-center">
             <span className="font-bold">Score this round</span>
-            <span className="text-3xl font-black text-[var(--accent)]">{lastRoundScore}</span>
+            <span className="text-3xl font-black font-mono text-[var(--accent)]">{lastRoundScore}</span>
           </div>
           <ScoreBar value={lastRoundScore} />
         </div>
 
-        <button onClick={advance} className={`${btn} bg-[var(--accent)] text-white`}>
+        <button onClick={advance} className={BTN.primary}>
           {isLastTurn ? 'See final scores' : 'Next →'}
         </button>
         <LiveScores players={players} scores={scores} currentPlayer={currentPlayer} />
@@ -475,39 +393,28 @@ export default function HuePerfectBoard() {
     const sorted = [...players.map((name, i) => ({ name, score: scores[i] }))]
       .sort((a, b) => b.score - a.score)
     return (
-      <main className="max-w-2xl mx-auto px-4 py-8 md:py-12 text-center">
-        <p className="text-sm font-bold text-[var(--accent)] mb-4">🪁 Kids n Play · Hue Perfect</p>
-        <div className="text-5xl mb-4">🏆</div>
-        {players.length > 1 ? (
-          <>
-            <h2 className="text-3xl font-black mb-1">{sorted[0].name} wins!</h2>
-            <p className="text-[var(--muted)] mb-8">With {sorted[0].score} points over {totalRounds} rounds</p>
-          </>
-        ) : (
-          <>
-            <h2 className="text-3xl font-black mb-2">Game over!</h2>
-            <p className="text-[var(--muted)] mb-2">{totalRounds} rounds · Your score</p>
-            <p className="text-6xl font-black text-[var(--accent)] mb-8">{scores[0]}</p>
-            <p className="text-sm text-[var(--muted)] mb-8">Max possible: {totalRounds * 100}</p>
-          </>
-        )}
-
-        {players.length > 1 && (
-          <ul className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl divide-y divide-[var(--border)] mb-8 text-left">
-            {sorted.map((p, i) => (
-              <li key={p.name} className="flex items-center justify-between px-5 py-4">
-                <span className="font-bold">{i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`} {p.name}</span>
-                <span className="text-xl font-black">{p.score}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <button onClick={playAgain} className={`${btn} bg-[var(--accent)] text-white`}>Play again</button>
-          <button onClick={() => { clearTimer(); setPhase('setup'); setPendingPlayers([]); setInputName('') }}
-            className={`${btn} border border-[var(--border)]`}>Change settings</button>
-        </div>
+      <main className="max-w-2xl mx-auto px-4 py-8 md:py-12">
+        <KidsGameBar slug="hue-perfect" name="Hue Perfect" emoji="🎨" meta="Game Over" />
+        <GameOverCard
+          eyebrow="🪁 Kids n Play · Hue Perfect"
+          title={players.length > 1 ? `${sorted[0].name} wins!` : `${scores[0]} / ${totalRounds * 100}`}
+          subtitle={players.length > 1 ? `With ${sorted[0].score} points over ${totalRounds} rounds` : `Final score across ${totalRounds} rounds`}
+        >
+          {players.length > 1 && (
+            <ul className="bg-white/10 rounded-xl divide-y divide-white/10 text-left">
+              {sorted.map((p, i) => (
+                <li key={p.name} className="flex items-center justify-between px-5 py-3.5">
+                  <span className="font-bold">{i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`} {p.name}</span>
+                  <span className="text-xl font-mono font-black">{p.score}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
+            <button onClick={playAgain} className={`flex-1 ${BTN.primary}`}>Play again</button>
+            <button onClick={() => { clearTimer(); setPhase('setup'); setPendingPlayers([]) }} className={`flex-1 ${BTN.secondary}`}>Change settings</button>
+          </div>
+        </GameOverCard>
       </main>
     )
   }

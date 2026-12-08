@@ -6,6 +6,7 @@ import {
   type ScrabblePublic,
 } from '@/app/actions/scrabble'
 import { BOARD_SIZE, BLANK, CENTER, LETTER_VALUES, getCellBonus, type CellBonus } from '@/lib/scrabble'
+import { BTN, GameAlert, GameHero, GameOverCard, ScoreStrip, StatusBanner } from '@/components/games/GameUI'
 
 type Player = { id: number; guestName: string; scores: { points: number; round: number }[] }
 type Session = { id: string; mode: string }
@@ -179,63 +180,64 @@ export default function ScrabbleBoard({
     const validCount = initialPlayers.length >= 2 && initialPlayers.length <= 4
     return (
       <div className="max-w-md mx-auto">
-        <div className="bg-gradient-to-br from-[#0f766e] to-[#134e4a] rounded-2xl p-8 text-center text-white mb-6">
-          <div className="text-4xl font-black mb-2">🔤</div>
-          <div className="text-sm font-bold uppercase tracking-widest opacity-80">Scrabble</div>
-        </div>
-        <div className="bg-white border-2 border-[var(--border)] rounded-xl p-4 mb-6 text-sm text-center text-[var(--muted)]">
-          Take turns placing tiles to build words on the board. Scoring (letter/word multipliers, the 7-tile bonus) is automatic — word legality is on the honor system, just like a physical set.
-        </div>
+        <GameHero
+          emoji="🔤"
+          title="Scrabble"
+          description="Take turns placing tiles to build words on the board. Letter/word multipliers and the 7-tile bonus are scored automatically."
+        />
         {!validCount && (
-          <p className="text-center text-sm font-bold text-amber-600 mb-4">Scrabble needs 2 to 4 players.</p>
+          <p className="text-center text-sm font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-4">
+            Scrabble needs 2 to 4 players.
+          </p>
         )}
         {isHost ? (
-          <button onClick={startGame} disabled={loading || !validCount} className="w-full bg-[#0f766e] text-white py-3 rounded-xl font-bold text-base mb-4 hover:brightness-110 disabled:opacity-50 transition-all">
-            {loading ? 'Starting...' : '🀄 Start Game'}
+          <button onClick={startGame} disabled={loading || !validCount} className={`w-full ${BTN.primary}`}>
+            {loading ? 'Starting…' : '🔤 Start Game →'}
           </button>
         ) : (
-          <p className="text-center py-10 font-bold text-[var(--muted)]">Waiting for the host to start the game…</p>
+          <p className="text-center py-8 font-bold text-[var(--muted)]">Waiting for the host to start the game…</p>
         )}
+        <div className="mt-4"><GameAlert message={error} /></div>
       </div>
     )
   }
 
+  const lastMoveText = boardState.lastMove
+    ? boardState.lastMove.type === 'play'
+      ? `${playerNames.get(boardState.lastMove.playerId) ?? '—'} played ${boardState.lastMove.words.join(' + ')} (+${boardState.lastMove.score})`
+      : boardState.lastMove.type === 'exchange'
+        ? `${playerNames.get(boardState.lastMove.playerId) ?? '—'} exchanged tiles`
+        : `${playerNames.get(boardState.lastMove.playerId) ?? '—'} passed`
+    : undefined
+
   return (
     <div className="max-w-3xl mx-auto space-y-4">
-      {/* Header */}
-      <div className="bg-gradient-to-br from-[#0f766e] to-[#134e4a] rounded-2xl p-4 text-white">
-        <div className="flex justify-between items-center flex-wrap gap-2">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-widest opacity-80">
-              {boardState.phase === 'finished' ? '✓ Game Over' : `${turnPlayerName}'s turn`}
-            </div>
-            {boardState.lastMove && (
-              <div className="text-sm mt-1 opacity-90">
-                {boardState.lastMove.type === 'play' && `${playerNames.get(boardState.lastMove.playerId) ?? '—'} played ${boardState.lastMove.words.join(' + ')} (+${boardState.lastMove.score})`}
-                {boardState.lastMove.type === 'exchange' && `${playerNames.get(boardState.lastMove.playerId) ?? '—'} exchanged tiles`}
-                {boardState.lastMove.type === 'pass' && `${playerNames.get(boardState.lastMove.playerId) ?? '—'} passed`}
-              </div>
-            )}
-          </div>
-          <div className="text-sm font-bold">🎒 {boardState.bagCount} left</div>
-        </div>
-      </div>
+      <StatusBanner
+        eyebrow={boardState.phase === 'finished' ? '✓ Game Over' : 'Current Turn'}
+        title={boardState.phase === 'finished' ? 'Final Standings' : `${turnPlayerName}'s turn`}
+        subtitle={lastMoveText}
+        right={
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold tabular-nums">
+            🎒 {boardState.bagCount} left
+          </span>
+        }
+      />
 
-      {/* Scoreboard */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {players.map(p => {
+      <ScoreStrip
+        items={players.map(p => {
           const total = p.scores.reduce((sum, s) => sum + s.points, 0)
           const isTurn = p.id === turnPlayerId && boardState.phase === 'playing'
           const isWinner = boardState.winnerIds?.includes(p.id)
-          return (
-            <div key={p.id} className={`rounded-xl p-3 border-2 ${isTurn ? 'border-[#0f766e] bg-teal-50' : 'border-[var(--border)] bg-white'}`}>
-              <div className="text-xs font-bold truncate">{p.guestName} {isWinner && '🏆'}</div>
-              <div className="text-lg font-black">{total}</div>
-              <div className="text-xs text-[var(--muted)]">{boardState.rackCounts[String(p.id)] ?? 0} tiles</div>
-            </div>
-          )
+          return {
+            id: p.id,
+            name: p.guestName,
+            score: total,
+            badge: isWinner ? '🏆 Winner' : isTurn ? 'Playing' : undefined,
+            subtitle: `${boardState.rackCounts[String(p.id)] ?? 0} tiles`,
+            highlighted: isTurn || !!isWinner,
+          }
         })}
-      </div>
+      />
 
       {/* Board */}
       <div className="bg-white border-2 border-[var(--border)] rounded-2xl p-2 sm:p-4 overflow-x-auto">
@@ -256,7 +258,7 @@ export default function ScrabbleBoard({
             } else if (pendingHere) {
               content = pendingHere.letter
               value = pendingHere.isBlank ? 0 : (LETTER_VALUES[pendingHere.letter] ?? 0)
-              cellClass = 'bg-purple-200 text-purple-900 border-2 border-purple-500'
+              cellClass = 'bg-orange-100 text-[var(--accent)] border-2 border-[var(--accent)]'
             } else if (bonus) {
               cellClass = BONUS_COLOR[bonus]
             }
@@ -282,11 +284,11 @@ export default function ScrabbleBoard({
 
       {/* Blank letter picker */}
       {blankPickerFor && (
-        <div className="bg-white border-2 border-purple-400 rounded-xl p-3">
+        <div className="bg-white border-2 border-[var(--accent)] rounded-2xl p-4">
           <div className="text-sm font-bold mb-2">Choose a letter for the blank tile:</div>
           <div className="grid grid-cols-9 gap-1">
             {A_TO_Z.map(l => (
-              <button key={l} onClick={() => pickBlankLetter(l)} className="py-1.5 bg-[var(--surface2)] rounded font-bold hover:bg-purple-200 transition-colors">
+              <button key={l} onClick={() => pickBlankLetter(l)} className="py-1.5 bg-[var(--surface2)] rounded font-bold hover:bg-[var(--accent)] hover:text-white transition-colors">
                 {l}
               </button>
             ))}
@@ -299,7 +301,7 @@ export default function ScrabbleBoard({
       {boardState.phase === 'playing' && canInteract && (
         <div className="bg-white border-2 border-[var(--border)] rounded-2xl p-4 space-y-3">
           {isLocal && !revealed ? (
-            <button onClick={revealMyTiles} className="w-full bg-[#0f766e] text-white py-2.5 rounded-lg font-bold hover:brightness-110 transition-all">
+            <button onClick={revealMyTiles} className={`w-full ${BTN.dark}`}>
               👁️ Reveal My Tiles
             </button>
           ) : myRack ? (
@@ -314,7 +316,7 @@ export default function ScrabbleBoard({
                       key={idx}
                       disabled={used}
                       onClick={() => exchangeMode ? toggleExchangeIndex(idx) : setSelectedRackIndex(current => current === idx ? null : idx)}
-                      className={`w-10 h-10 sm:w-12 sm:h-12 rounded-lg font-black text-lg relative transition-all ${used ? 'opacity-20' : isSelected ? 'bg-purple-500 text-white scale-110' : isMarkedForExchange ? 'bg-red-200 border-2 border-red-500' : 'bg-[#f5e6c8] text-[var(--ink)] border border-[#d4b98c] hover:brightness-95'}`}
+                      className={`w-10 h-10 sm:w-12 sm:h-12 rounded-lg font-black text-lg relative transition-all ${used ? 'opacity-20' : isSelected ? 'bg-[var(--accent)] text-white scale-110' : isMarkedForExchange ? 'bg-red-100 border-2 border-red-500' : 'bg-[#f5e6c8] text-[var(--ink)] border border-[#d4b98c] hover:brightness-95'}`}
                     >
                       {letter === BLANK ? '_' : letter}
                       {!used && letter !== BLANK && (
@@ -327,25 +329,25 @@ export default function ScrabbleBoard({
 
               {exchangeMode ? (
                 <div className="flex gap-2">
-                  <button onClick={confirmExchange} disabled={loading || exchangeIndices.length === 0} className="flex-1 bg-red-500 text-white py-2.5 rounded-lg font-bold disabled:opacity-50 hover:brightness-110 transition-all">
+                  <button onClick={confirmExchange} disabled={loading || exchangeIndices.length === 0} className={`flex-1 ${BTN.danger}`}>
                     Confirm Exchange ({exchangeIndices.length})
                   </button>
-                  <button onClick={() => { setExchangeMode(false); setExchangeIndices([]) }} className="px-4 py-2.5 bg-[var(--surface2)] rounded-lg font-bold border border-[var(--border)]">
+                  <button onClick={() => { setExchangeMode(false); setExchangeIndices([]) }} className={BTN.secondary}>
                     Cancel
                   </button>
                 </div>
               ) : (
                 <div className="flex gap-2 flex-wrap">
-                  <button onClick={playWord} disabled={loading || pending.length === 0} className="flex-1 bg-[#0f766e] text-white py-2.5 rounded-lg font-bold disabled:opacity-50 hover:brightness-110 transition-all">
+                  <button onClick={playWord} disabled={loading || pending.length === 0} className={`flex-1 ${BTN.primary}`}>
                     Play Word
                   </button>
-                  <button onClick={() => setPending([])} disabled={pending.length === 0} className="px-4 py-2.5 bg-[var(--surface2)] rounded-lg font-bold border border-[var(--border)] disabled:opacity-50">
+                  <button onClick={() => setPending([])} disabled={pending.length === 0} className={BTN.secondary}>
                     Recall
                   </button>
-                  <button onClick={() => setExchangeMode(true)} disabled={pending.length > 0 || boardState.bagCount < 7} className="px-4 py-2.5 bg-[var(--surface2)] rounded-lg font-bold border border-[var(--border)] disabled:opacity-50">
+                  <button onClick={() => setExchangeMode(true)} disabled={pending.length > 0 || boardState.bagCount < 7} className={BTN.secondary}>
                     Exchange
                   </button>
-                  <button onClick={pass} disabled={loading || pending.length > 0} className="px-4 py-2.5 bg-[var(--surface2)] rounded-lg font-bold border border-[var(--border)] disabled:opacity-50">
+                  <button onClick={pass} disabled={loading || pending.length > 0} className={BTN.secondary}>
                     Pass
                   </button>
                 </div>
@@ -360,23 +362,21 @@ export default function ScrabbleBoard({
       )}
 
       {boardState.phase === 'finished' && (
-        <div className="bg-green-50 border-2 border-green-200 rounded-xl p-5 text-center space-y-2">
-          <div className="text-3xl font-black text-green-600">🎉</div>
-          <div className="font-bold text-green-900">
-            {boardState.winnerIds && boardState.winnerIds.length > 0
-              ? `Winner: ${boardState.winnerIds.map(id => players.find(p => p.id === id)?.guestName).filter(Boolean).join(' & ')}`
-              : 'Game Over'}
-          </div>
-          <p className="text-xs text-green-800">Leftover-tile penalties and bonuses are reflected in the scores above.</p>
+        <GameOverCard
+          title={boardState.winnerIds && boardState.winnerIds.length > 0
+            ? `Winner: ${boardState.winnerIds.map(id => playerNames.get(id)).filter(Boolean).join(' & ')}`
+            : 'Game Over'}
+          subtitle="Leftover-tile penalties and bonuses are reflected in the scores above."
+        >
           {isHost && (
-            <button onClick={startGame} disabled={loading} className="w-full bg-[#0f766e] text-white py-3 rounded-xl font-bold hover:brightness-110 disabled:opacity-50 transition-all mt-2">
-              {loading ? 'Starting...' : '▶ New Game'}
+            <button onClick={startGame} disabled={loading} className={`w-full ${BTN.primary}`}>
+              {loading ? 'Starting…' : '▶ New Game'}
             </button>
           )}
-        </div>
+        </GameOverCard>
       )}
 
-      {error && <p className="text-center text-sm font-bold text-red-600">{error}</p>}
+      <GameAlert message={error} />
     </div>
   )
 }

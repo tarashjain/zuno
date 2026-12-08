@@ -18,36 +18,36 @@ export default function KidsGameDetails({ game, history }: { game: KidsGame; his
         <div className="flex gap-3 flex-wrap">
           <Link
             href={`/games/${game.slug}/play`}
-            className="px-6 py-3 bg-[var(--accent)] text-white font-bold rounded-lg hover:brightness-110 transition-all"
+            className="px-6 py-3 bg-[var(--accent)] text-white font-bold rounded-xl hover:brightness-110 transition-all shadow-[0_2px_0_#b83208]"
           >
             New Game
           </Link>
           <Link
             href="/"
-            className="px-6 py-3 bg-[var(--surface2)] text-[var(--text)] font-bold rounded-lg border border-[var(--border)] hover:border-[var(--accent)] transition-all"
+            className="px-6 py-3 bg-[var(--surface2)] text-[var(--text)] font-bold rounded-xl border-2 border-[var(--border)] hover:border-[var(--accent)] transition-all"
           >
             Back
           </Link>
         </div>
       </div>
 
-      <div className="space-y-8">
-        <div>
-          <h2 className="text-2xl font-black mb-4">How to Play</h2>
-          <div className="space-y-3">
+      <div className="space-y-6">
+        <div className="bg-white border-2 border-[var(--border)] rounded-2xl p-6 sm:p-8">
+          <h2 className="text-2xl font-black mb-5">How to Play</h2>
+          <div className="space-y-3.5">
             {game.rules.map((rule, idx) => (
-              <div key={idx} className="flex gap-3">
-                <div className="flex-shrink-0 w-8 h-8 rounded-full bg-[var(--accent)] text-white flex items-center justify-center font-bold text-sm">
+              <div key={idx} className="flex gap-3.5">
+                <div className="flex-shrink-0 w-7 h-7 rounded-full bg-[var(--accent)] text-white flex items-center justify-center font-bold text-xs mt-0.5">
                   {idx + 1}
                 </div>
-                <p className="text-[var(--text)] leading-relaxed pt-1">{rule}</p>
+                <p className="text-[var(--text)] leading-relaxed">{rule}</p>
               </div>
             ))}
           </div>
         </div>
 
         {game.examples.length > 0 && (
-          <div>
+          <div className="bg-[var(--cream)] border-2 border-[var(--border)] rounded-2xl p-6 sm:p-8">
             <h2 className="text-2xl font-black mb-4">Try it like this</h2>
             <div className="space-y-3">
               {game.examples.map((example, idx) => (

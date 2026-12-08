@@ -12,6 +12,7 @@ import {
   resetCodenamesRound,
 } from '@/app/actions/secret-games'
 import { useLiveBoard } from '@/components/room/useLiveBoard'
+import { BTN, GameAlert, GameHero, GameOverCard } from '@/components/games/GameUI'
 
 type Session = { id: string; mode: string }
 type Player = { id: number; guestName: string }
@@ -102,16 +103,17 @@ export default function BollywoodCodenames({
 
     return (
       <div className="max-w-md mx-auto">
-        <div className="bg-[var(--cream)] border-2 border-[var(--border)] rounded-xl p-4 mb-6 text-sm font-semibold text-[var(--muted)]">
-          Split into two teams and pick a Spymaster for each — or let the host randomize both. Each team needs at
-          least 2 players, since the Spymaster cannot also guess.
-        </div>
+        <GameHero
+          emoji="🎬"
+          title="Bollywood Codenames"
+          description="Split into two teams and pick a Spymaster for each — or randomize both. Each team needs at least 2 players."
+        />
 
         {isHost && (
           <button
             onClick={() => run(() => randomizeCodenamesTeams(session.id))}
             disabled={loading || players.length < 4}
-            className="w-full bg-[#7c3aed] text-white py-3 rounded-xl font-bold mb-5 hover:brightness-110 disabled:opacity-50 transition-all shadow-[0_2px_0_#5b21b6]"
+            className={`w-full mb-5 ${BTN.secondary}`}
           >
             🎲 Randomize Teams &amp; Spymasters
           </button>
@@ -178,7 +180,7 @@ export default function BollywoodCodenames({
             </p>
           </>
         )}
-        {error && <p className="mt-4 text-center text-sm font-bold text-[#dc2626]">{error}</p>}
+        <div className="mt-4"><GameAlert message={error} /></div>
       </div>
     )
   }
@@ -343,22 +345,19 @@ export default function BollywoodCodenames({
       </div>
 
       {phase === 'over' && boardState?.winner && (
-        <div className="bg-[var(--ink)] text-[var(--paper)] rounded-xl p-5 text-center mb-4">
-          <p className="text-xs font-bold uppercase tracking-widest mb-2 opacity-60">Game Over</p>
-          <p className="text-2xl font-extrabold">{TEAM_LABEL[boardState.winner]} Team Wins! 🎉</p>
-        </div>
+        <GameOverCard title={`${TEAM_LABEL[boardState.winner]} Team Wins!`}>
+          {isHost && (
+            <button
+              onClick={() => run(() => resetCodenamesRound(session.id))}
+              disabled={loading}
+              className={`w-full ${BTN.primary}`}
+            >
+              🎬 Play Again
+            </button>
+          )}
+        </GameOverCard>
       )}
-
-      {isHost && phase === 'over' && (
-        <button
-          onClick={() => run(() => resetCodenamesRound(session.id))}
-          disabled={loading}
-          className="w-full py-3 bg-[var(--cream)] border-2 border-[var(--border)] rounded-xl font-bold hover:border-[var(--ink)] disabled:opacity-50 transition-colors"
-        >
-          🎬 Play Again
-        </button>
-      )}
-      {error && <p className="mt-4 text-center text-sm font-bold text-[#dc2626]">{error}</p>}
+      <div className="mt-4"><GameAlert message={error} /></div>
     </div>
   )
 }

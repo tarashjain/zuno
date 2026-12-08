@@ -3,67 +3,37 @@ import { useState, useRef, useEffect } from 'react'
 import { useSession, signOut } from 'next-auth/react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { KIDS_GAMES } from '@/lib/kids-games'
+import { NAVBAR_CATEGORIES, type GameCategory } from '@/lib/game-catalog'
 
-const CATEGORIES = [
-  {
-    label: 'Dice Games',
-    emoji: '🎲',
-    games: [
-      { name: 'Farkle', slug: 'farkle', desc: 'Bank points before you farkle' },
-    ],
-  },
-  {
-    label: 'Card Games',
-    emoji: '🃏',
-    games: [
-      { name: 'Judgement',  slug: 'judgement-card-game', desc: 'Bid and win tricks' },
-      { name: '100 Points', slug: '100-points',           desc: 'Bid variant scoring' },
-      { name: 'Cashier', slug: 'cashier', desc: 'Track buy-ins, chips, and cash-outs' },
-    ],
-  },
-  {
-    label: 'Word & Party',
-    emoji: '🎉',
-    games: [
-      { name: 'Imposter',            slug: 'imposter',             desc: 'Find the imposter' },
-      { name: 'Bollywood Codenames', slug: 'bollywood-code-names', desc: 'Bollywood spy words' },
-      { name: '5 Second Rule',       slug: '5-second-rule',        desc: 'Name 3 before time runs out' },
-      { name: 'Wavelength',          slug: 'wavelength',           desc: 'Mind-reading on a shifting spectrum' },
-      { name: 'Scrabble',            slug: 'scrabble',             desc: 'Classic word-tile board game' },
-      { name: 'Bollywood Beats',    slug: 'bollywood-beats',      desc: 'Act out Bollywood songs — no words!' },
-    ],
-  },
-  {
-    label: 'Kids n Play',
-    emoji: '🪁',
-    games: KIDS_GAMES.map(game => ({ name: game.name, slug: game.slug, desc: game.description })),
-  },
-]
-
-function DropdownMenu({ category, onClose }: { category: typeof CATEGORIES[0]; onClose: () => void }) {
+function DropdownMenu({ category, pathname, onClose }: { category: GameCategory; pathname: string; onClose: () => void }) {
   return (
-    <div className="absolute top-full left-0 mt-2 w-64 bg-[var(--surface2)] border border-[var(--border)] rounded-2xl shadow-2xl overflow-hidden z-50 animate-in">
-      <div className="px-4 py-3 border-b border-[var(--border)]">
-        <span className="text-xs font-bold uppercase tracking-widest text-[var(--muted)]">
+    <div className="absolute top-full left-0 mt-2 w-72 max-h-[75vh] overflow-y-auto bg-[var(--surface)] border-2 border-[var(--border)] rounded-2xl shadow-xl z-50 animate-in">
+      <div className="px-4 py-2.5 bg-[var(--cream)] border-b border-[var(--border)]">
+        <span className="text-[11px] font-bold uppercase tracking-widest text-[var(--muted)]">
           {category.emoji} {category.label}
         </span>
       </div>
-      {category.games.map((game) => (
-        <Link
-          key={game.slug}
-          href={`/games/${game.slug}`}
-          onClick={onClose}
-          className="flex items-start gap-3 px-4 py-3 hover:bg-[var(--border)] transition-colors group"
-        >
-          <div>
-            <div className="font-bold text-sm text-[var(--text)] group-hover:text-[var(--accent)] transition-colors">
-              {game.name}
-            </div>
-            <div className="text-xs text-[var(--muted)] mt-0.5">{game.desc}</div>
-          </div>
-        </Link>
-      ))}
+      <div className="divide-y divide-[var(--border)]/50">
+        {category.games.map((game) => {
+          const isActive = pathname === game.href || pathname.startsWith(`${game.href}/`)
+          return (
+            <Link
+              key={game.slug}
+              href={game.href}
+              onClick={onClose}
+              className={`flex items-start gap-3 px-4 py-3 transition-colors group ${isActive ? 'bg-[var(--surface2)]' : 'hover:bg-[var(--surface2)]'}`}
+            >
+              <span className="text-lg leading-none mt-0.5 shrink-0">{game.emoji}</span>
+              <div className="min-w-0">
+                <div className={`font-bold text-sm transition-colors ${isActive ? 'text-[var(--accent)]' : 'text-[var(--text)] group-hover:text-[var(--accent)]'}`}>
+                  {game.name}
+                </div>
+                <div className="text-xs text-[var(--muted)] mt-0.5 line-clamp-1">{game.desc}</div>
+              </div>
+            </Link>
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -91,7 +61,7 @@ export default function Navbar() {
   useEffect(() => { setMobileOpen(false); setOpenCat(null) }, [pathname])
 
   useEffect(() => {
-    const desktop = window.matchMedia('(min-width: 1536px)')
+    const desktop = window.matchMedia('(min-width: 1280px)')
     const closeOnDesktop = () => { if (desktop.matches) setMobileOpen(false) }
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { setMobileOpen(false); setOpenCat(null) }
@@ -126,37 +96,40 @@ export default function Navbar() {
         </Link>
 
         {/* Desktop category nav */}
-        <div className="hidden 2xl:flex items-center gap-1 flex-1">
-          {CATEGORIES.map((cat) => (
-            <div key={cat.label} className="relative">
-              <button
-                onClick={() => setOpenCat(openCat === cat.label ? null : cat.label)}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold transition-colors
-                  ${openCat === cat.label
-                    ? 'bg-[var(--border)] text-[var(--accent)]'
-                    : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface2)]'
-                  }`}
-              >
-                <span>{cat.emoji}</span>
-                <span>{cat.label}</span>
-                <svg
-                  className={`w-3.5 h-3.5 transition-transform ${openCat === cat.label ? 'rotate-180' : ''}`}
-                  fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}
+        <div className="hidden xl:flex items-center gap-0.5 flex-1">
+          {NAVBAR_CATEGORIES.map((cat) => {
+            const catActive = cat.games.some(g => pathname === g.href || pathname.startsWith(`${g.href}/`))
+            return (
+              <div key={cat.label} className="relative">
+                <button
+                  onClick={() => setOpenCat(openCat === cat.label ? null : cat.label)}
+                  className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors
+                    ${openCat === cat.label || catActive
+                      ? 'bg-[var(--surface2)] text-[var(--accent)]'
+                      : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface2)]'
+                    }`}
                 >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-              {openCat === cat.label && (
-                <DropdownMenu category={cat} onClose={() => setOpenCat(null)} />
-              )}
-            </div>
-          ))}
-          <div className="ml-3">
+                  <span>{cat.emoji}</span>
+                  <span>{cat.label}</span>
+                  <svg
+                    className={`w-3.5 h-3.5 transition-transform ${openCat === cat.label ? 'rotate-180' : ''}`}
+                    fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+                {openCat === cat.label && (
+                  <DropdownMenu category={cat} pathname={pathname} onClose={() => setOpenCat(null)} />
+                )}
+              </div>
+            )
+          })}
+          <div className="ml-2">
             <Link
               href="/games/score-keeper"
               onClick={() => setOpenCat(null)}
               aria-current={pathname === '/games/score-keeper' ? 'page' : undefined}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold transition-colors ${pathname === '/games/score-keeper' ? 'bg-[var(--surface2)] text-[var(--accent)]' : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface2)]'}`}
+              className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${pathname === '/games/score-keeper' ? 'bg-[var(--surface2)] text-[var(--accent)]' : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface2)]'}`}
             >
               <span>📝</span>
               <span>Score Keeper</span>
@@ -166,7 +139,7 @@ export default function Navbar() {
             href="/tiny-decision"
             onClick={() => setOpenCat(null)}
             aria-current={pathname === '/tiny-decision' ? 'page' : undefined}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${pathname === '/tiny-decision' ? 'bg-[var(--surface2)] text-[var(--accent)]' : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface2)]'}`}
+            className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${pathname === '/tiny-decision' ? 'bg-[var(--surface2)] text-[var(--accent)]' : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface2)]'}`}
           >
             <span>🤔</span>
             Tiny Decision
@@ -174,10 +147,11 @@ export default function Navbar() {
         </div>
 
         {/* Desktop right side */}
-        <div className="hidden 2xl:flex items-center gap-3 ml-auto">
+        <div className="hidden xl:flex items-center gap-2.5 ml-auto">
           <Link
             href="/join"
-            className="flex items-center gap-1.5 text-sm font-bold bg-[var(--surface2)] border border-[var(--border)] px-3 py-2 rounded-xl hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+            aria-current={pathname === '/join' ? 'page' : undefined}
+            className={`flex items-center gap-1.5 text-sm font-bold px-3 py-2 rounded-xl border transition-colors whitespace-nowrap ${pathname === '/join' ? 'bg-[var(--cream)] border-[var(--accent)] text-[var(--accent)]' : 'bg-[var(--surface2)] border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--accent)]'}`}
           >
             🔑 Join Room
           </Link>
@@ -185,7 +159,8 @@ export default function Navbar() {
             <>
               <Link
                 href="/history"
-                className="text-sm font-semibold text-[var(--muted)] hover:text-[var(--text)] transition-colors px-2 py-1"
+                aria-current={pathname === '/history' ? 'page' : undefined}
+                className={`text-sm font-semibold transition-colors px-2.5 py-2 rounded-lg whitespace-nowrap ${pathname === '/history' ? 'bg-[var(--surface2)] text-[var(--accent)]' : 'text-[var(--muted)] hover:text-[var(--text)]'}`}
               >
                 My Games
               </Link>
@@ -227,7 +202,7 @@ export default function Navbar() {
         </div>
 
         {/* Mobile right: join shortcut + auth shortcut + hamburger */}
-        <div className="flex 2xl:hidden items-center gap-2 ml-auto">
+        <div className="flex xl:hidden items-center gap-2 ml-auto">
           <Link
             href="/join"
             className="text-sm font-bold text-[var(--accent)]"
@@ -256,7 +231,7 @@ export default function Navbar() {
       {/* Mobile drawer overlay */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 bg-black/60 z-30 2xl:hidden"
+          className="fixed inset-0 bg-black/60 z-30 xl:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
@@ -265,12 +240,12 @@ export default function Navbar() {
       <div
         id="mobile-navigation"
         aria-hidden={!mobileOpen}
-        className={`fixed top-16 right-0 h-[calc(100vh-64px)] w-80 max-w-[90vw] bg-[var(--surface)] shadow-2xl border-l border-[var(--border)] z-40 2xl:hidden transition-transform duration-300 ease-out overflow-y-auto
+        className={`fixed top-16 right-0 h-[calc(100vh-64px)] w-80 max-w-[90vw] bg-[var(--surface)] shadow-2xl border-l border-[var(--border)] z-40 xl:hidden transition-transform duration-300 ease-out overflow-y-auto
           ${mobileOpen ? 'visible translate-x-0' : 'invisible translate-x-full'}`}
       >
         <div className="p-4 space-y-1">
           {/* Game categories */}
-          {CATEGORIES.map((cat) => (
+          {NAVBAR_CATEGORIES.map((cat) => (
             <div key={cat.label}>
               <button
                 onClick={() => setMobileExpanded(mobileExpanded === cat.label ? null : cat.label)}

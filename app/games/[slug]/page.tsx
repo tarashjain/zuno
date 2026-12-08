@@ -133,6 +133,40 @@ const GAME_INFO: Record<string, { name: string; emoji: string; description: stri
       'Tiebreak: one extra round each.',
     ],
   },
+  taboo: {
+    name: 'Taboo',
+    emoji: '🚫',
+    description: 'Get your team to guess the secret word — without saying any of the 5 forbidden buzzer words!',
+    rules: [
+      'Split into Red and Blue teams and choose a turn timer (30s, 60s, or 90s).',
+      'On your turn, the Clue Giver describes the target word without saying the word itself or any of the 5 forbidden words.',
+      'In Share Code mode, both the Clue Giver and the opposing team see the card so opponents can buzz on a slip-up.',
+      'Score +1 for each word your team guesses. If you say a forbidden word, the opposing team buzzes "Taboo!" and scores +1.',
+      'Skip tricky cards anytime and keep going until time runs out — highest score wins!',
+    ],
+  },
+  mafia: {
+    name: 'Mafia',
+    emoji: '🌙',
+    description: 'A social deduction showdown of hidden Mafia, Doctor, Detective, and Villagers across Night and Day rounds.',
+    rules: [
+      '4+ players. Each player secretly checks their private role: Mafia, Doctor, Detective, or Villager.',
+      'Night Phase: Mafia secretly pick a target to eliminate, the Doctor chooses someone to protect, and the Detective investigates one player.',
+      'Day Phase: Dawn announces who survived (or was eliminated). Discuss clues and vote on who to eliminate.',
+      'Town wins by voting out every Mafia member. Mafia wins when they equal or outnumber the remaining townspeople.',
+    ],
+  },
+  spyfall: {
+    name: 'Spyfall',
+    emoji: '🕵️',
+    description: 'Everyone shares a secret location and role — except one Spy who must blend in and deduce where everyone is!',
+    rules: [
+      '3+ players. Hold your button privately to see the secret location and your role — unless you are the Spy!',
+      'Take turns asking each other clever questions about the location without making it too obvious to the Spy.',
+      'Use the interactive location checklist to rule out places as you listen to answers.',
+      'At any point before time expires, the Spy may guess the location to win — or the group reveals and votes out the Spy!',
+    ],
+  },
   'score-keeper': {
     name: 'Score Keeper',
     emoji: '📝',
@@ -189,13 +223,13 @@ export default async function GamePage({ params }: PageProps) {
             <>
               <Link
                 href={params.slug === 'cashier' ? '/games/cashier/new' : `/room/new?game=${params.slug}&mode=local`}
-                className="px-6 py-3 bg-[var(--accent)] text-white font-bold rounded-lg hover:brightness-110 transition-all"
+                className="px-6 py-3 bg-[var(--accent)] text-white font-bold rounded-xl hover:brightness-110 transition-all shadow-[0_2px_0_#b83208]"
               >
                 New Game
               </Link>
               {params.slug !== 'cashier' && <Link
                 href={`/room/new?game=${params.slug}&mode=individual`}
-                className="px-6 py-3 bg-[var(--surface2)] text-[var(--text)] font-bold rounded-lg border border-[var(--border)] hover:border-[var(--accent)] transition-all"
+                className="px-6 py-3 bg-white text-[var(--text)] font-bold rounded-xl border-2 border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-all"
               >
                 New Room (Share Room Code)
               </Link>}
@@ -203,14 +237,14 @@ export default async function GamePage({ params }: PageProps) {
           ) : (
             <Link
               href="/auth/signin"
-              className="px-6 py-3 bg-[var(--accent)] text-white font-bold rounded-lg hover:brightness-110 transition-all"
+              className="px-6 py-3 bg-[var(--accent)] text-white font-bold rounded-xl hover:brightness-110 transition-all shadow-[0_2px_0_#b83208]"
             >
               Sign in to Play
             </Link>
           )}
           <Link
             href="/"
-            className="px-6 py-3 bg-[var(--surface2)] text-[var(--text)] font-bold rounded-lg border border-[var(--border)] hover:border-[var(--accent)] transition-all"
+            className="px-6 py-3 bg-[var(--surface2)] text-[var(--text)] font-bold rounded-xl border-2 border-[var(--border)] hover:border-[var(--accent)] transition-all"
           >
             Back
           </Link>
@@ -218,16 +252,16 @@ export default async function GamePage({ params }: PageProps) {
       </div>
 
       {/* Rules */}
-      <div className="space-y-8">
+      <div className="bg-white border-2 border-[var(--border)] rounded-2xl p-6 sm:p-8 space-y-6">
         <div>
-          <h2 className="text-2xl font-black mb-4">How to Play</h2>
-          <div className="space-y-3">
+          <h2 className="text-2xl font-black mb-5">How to Play</h2>
+          <div className="space-y-3.5">
             {gameInfo.rules.map((rule, idx) => (
-              <div key={idx} className="flex gap-3">
-                <div className="flex-shrink-0 w-8 h-8 rounded-full bg-[var(--accent)] text-white flex items-center justify-center font-bold text-sm">
+              <div key={idx} className="flex gap-3.5">
+                <div className="flex-shrink-0 w-7 h-7 rounded-full bg-[var(--accent)] text-white flex items-center justify-center font-bold text-xs mt-0.5">
                   {idx + 1}
                 </div>
-                <p className="text-[var(--text)] leading-relaxed pt-1">{rule}</p>
+                <p className="text-[var(--text)] leading-relaxed">{rule}</p>
               </div>
             ))}
           </div>

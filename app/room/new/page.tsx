@@ -16,6 +16,9 @@ const GAME_NAMES: Record<string, string> = {
   'wavelength': 'Wavelength',
   'scrabble': 'Scrabble',
   'bollywood-beats': 'Bollywood Beats',
+  taboo: 'Taboo',
+  mafia: 'Mafia',
+  spyfall: 'Spyfall',
 }
 
 export default async function NewRoom({

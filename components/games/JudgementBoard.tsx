@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { submitJudgementBid, submitJudgementWon, completeJudgementRound, type JudgementPublic } from '@/app/actions/judgement'
 import { useLiveBoard } from '@/components/room/useLiveBoard'
+import { BTN, GameAlert, ScoreStrip, StatusBanner } from '@/components/games/GameUI'
 
 type Player = { id: number; guestName: string; scores: { points: number; round: number; notes?: string | null }[] }
 type Session = { id: string; mode: string }
@@ -98,24 +99,25 @@ export default function JudgementBoard({
   const myBid = myPlayerId !== null ? boardState.bids[String(myPlayerId)] : null
 
   return (
-    <div>
-      {/* Scoreboard */}
-      <div className="flex gap-3 flex-wrap mb-6">
-        {sortedPlayers.map((p, i) => (
-          <div key={p.id} className="bg-white border-2 border-[var(--border)] rounded-xl px-4 py-3 min-w-[90px] text-center">
-            {i === 0 && <div className="text-xs font-bold text-[var(--accent)] mb-1">👑 LEAD</div>}
-            <div className="text-xs font-bold text-[var(--muted)] uppercase tracking-wide mb-1">{p.guestName}</div>
-            <div className="text-2xl font-mono text-[var(--accent)]">{total(p)}</div>
-          </div>
-        ))}
-      </div>
+    <div className="space-y-5">
+      <StatusBanner
+        eyebrow="🃏 Judgement"
+        title={`Round ${boardState.round}`}
+        subtitle="Bid = Won → 10 + tricks won · Bid ≠ Won → 0 points"
+      />
 
-      <div className="inline-flex items-center gap-2 bg-[var(--ink)] text-[var(--paper)] text-xs font-bold tracking-widest uppercase px-4 py-2 rounded-full mb-5">
-        🃏 Round {boardState.round}
-      </div>
+      <ScoreStrip
+        items={sortedPlayers.map((p, i) => ({
+          id: p.id,
+          name: p.guestName,
+          score: total(p),
+          badge: i === 0 && total(p) > 0 ? '👑 Lead' : undefined,
+          highlighted: i === 0 && total(p) > 0,
+        }))}
+      />
 
       {isLocal ? (
-        <div className="bg-white border-2 border-[var(--border)] rounded-xl overflow-x-auto mb-5">
+        <div className="bg-white border-2 border-[var(--border)] rounded-2xl overflow-x-auto">
           <table className="w-full min-w-[520px]">
             <thead>
               <tr className="bg-[var(--cream)] border-b-2 border-[var(--border)]">
@@ -224,21 +226,17 @@ export default function JudgementBoard({
         </div>
       )}
 
-      <div className="bg-[var(--cream)] border-2 border-[var(--border)] rounded-xl p-3 mb-5 text-xs font-semibold text-[var(--muted)]">
-        Scoring: Bid = Won → 10 + tricks won. Bid ≠ Won → 0 points.
-      </div>
-
       {(isLocal || isHost) && (
         <button
           onClick={completeRound}
           disabled={saving || (!isLocal && !allWonIn)}
-          className="w-full py-3 bg-[var(--accent)] text-white rounded-xl font-bold text-base hover:brightness-110 disabled:opacity-50 transition-all shadow-[0_2px_0_#b83208]"
+          className={`w-full ${BTN.primary}`}
         >
           {saving ? 'Saving…' : `Complete Round ${boardState.round} →`}
         </button>
       )}
 
-      {error && <p className="mt-4 text-center text-sm font-bold text-red-600">{error}</p>}
+      <GameAlert message={error} />
     </div>
   )
 }
