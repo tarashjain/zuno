@@ -4,15 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import type { KidsGame } from '@/lib/kids-games'
 import { saveKidsSession } from '@/app/actions/kids-session'
-
-function shuffled(prompts: string[]) {
-  const deck = [...prompts]
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[deck[i], deck[j]] = [deck[j], deck[i]]
-  }
-  return deck
-}
+import { shuffle } from '@/lib/shuffle'
 
 export default function KidsPlayBoard({ game }: { game: KidsGame }) {
   const [inputName, setInputName] = useState('')
@@ -59,14 +51,14 @@ export default function KidsPlayBoard({ game }: { game: KidsGame }) {
     setPlayers(nextPlayers)
     setRemaining(nextPlayers.map((_, i) => i))
     setTurn(0)
-    setDeck(shuffled(game.prompts))
+    setDeck(shuffle(game.prompts))
     setQuestion(0)
     setConfirmReset(false)
   }
 
   function nextQuestion() {
     if (question + 1 === deck.length) {
-      const nextDeck = shuffled(game.prompts)
+      const nextDeck = shuffle(game.prompts)
       if (nextDeck[0] === deck[question]) {
         ;[nextDeck[0], nextDeck[1]] = [nextDeck[1], nextDeck[0]]
       }
@@ -95,9 +87,9 @@ export default function KidsPlayBoard({ game }: { game: KidsGame }) {
     <main className="max-w-2xl mx-auto p-6 md:p-10">
       {/* Header — matches lobby style */}
       <div className="flex flex-wrap items-baseline gap-2 sm:gap-3 mb-6 pb-4 border-b-2 border-[var(--ink)]">
-        <a href="/" className="text-3xl font-extrabold tracking-tight leading-none">
+        <Link href="/" className="text-3xl font-extrabold tracking-tight leading-none">
           ZU<span className="text-[var(--accent)]">N</span>O
-        </a>
+        </Link>
         <span className="text-[var(--muted)] font-semibold text-sm break-words">| {game.name}</span>
       </div>
 

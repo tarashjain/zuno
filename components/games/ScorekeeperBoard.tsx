@@ -1,15 +1,13 @@
 'use client'
-import { useState } from 'react'
-import { submitScore } from '@/app/actions/score'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { submitRoundScores } from '@/app/actions/score'
 import { useLiveBoard } from '@/components/room/useLiveBoard'
 
 type ScoreEntry = { points: number; round: number; notes?: string | null }
 type Player = { id: number; guestName: string; scores: ScoreEntry[] }
 type Session = { id: string }
 
-function total(p: Player) {
-  return p.scores.reduce((s, x) => s + x.points, 0)
-}
+const INT_MAX = 2_147_483_647
 
 export default function ScorekeeperBoard({
   session,
@@ -22,20 +20,43 @@ export default function ScorekeeperBoard({
   const [entries, setEntries] = useState<Record<number, string>>({})
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const round = players.length > 0 ? Math.max(0, ...players.flatMap(p => p.scores.map(s => s.round))) + 1 : 1
+  useEffect(() => () => {
+    if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current)
+  }, [])
+
+  const { round, totals, sortedPlayers } = useMemo(() => {
+    let maxRound = 0
+    const map = new Map<number, number>()
+    for (const p of players) {
+      let sum = 0
+      for (const s of p.scores) {
+        sum += s.points
+        if (s.round > maxRound) maxRound = s.round
+      }
+      map.set(p.id, sum)
+    }
+    return {
+      round: players.length > 0 ? maxRound + 1 : 1,
+      totals: map,
+      sortedPlayers: [...players].sort((a, b) => (map.get(b.id) ?? 0) - (map.get(a.id) ?? 0)),
+    }
+  }, [players])
 
   const showToast = (msg: string) => {
     setToast(msg)
-    setTimeout(() => setToast(null), 2500)
+    if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = setTimeout(() => {
+      toastTimerRef.current = null
+      setToast(null)
+    }, 2500)
   }
-
-  const INT_MAX = 2_147_483_647
 
   const completeRound = async () => {
     if (saving) return
 
-    const updates = players.map(p => ({ id: p.id, points: parseInt(entries[p.id]) || 0 }))
+    const updates = players.map(p => ({ playerId: p.id, points: parseInt(entries[p.id]) || 0 }))
     const outOfRange = updates.find(u => Math.abs(u.points) > INT_MAX)
     if (outOfRange) {
       showToast('Score too large — max ±2,147,483,647')
@@ -45,16 +66,14 @@ export default function ScorekeeperBoard({
     setSaving(true)
 
     try {
+      await submitRoundScores(session.id, round, updates)
 
-      for (const u of updates) {
-        await submitScore(session.id, u.id, u.points, round)
-      }
-
-      setPlayers(
-        players.map(p => {
-          const u = updates.find(x => x.id === p.id)!
-          return { ...p, scores: [...p.scores, { points: u.points, round }] }
-        })
+      const pointsById = new Map(updates.map(u => [u.playerId, u.points]))
+      setPlayers(prev =>
+        prev.map(p => ({
+          ...p,
+          scores: [...p.scores, { points: pointsById.get(p.id) ?? 0, round }],
+        }))
       )
       setEntries({})
       showToast(`Round ${round} complete! ✅`)
@@ -79,11 +98,11 @@ export default function ScorekeeperBoard({
     <div>
       {/* Leaderboard */}
       <div className="flex gap-3 flex-wrap mb-6">
-        {[...players].sort((a, b) => total(b) - total(a)).map((p, i) => (
+        {sortedPlayers.map((p, i) => (
           <div key={p.id} className="bg-white border-2 border-[var(--border)] rounded-xl px-4 py-3 min-w-[90px] text-center">
             {i === 0 && <div className="text-xs font-bold text-[var(--accent)] mb-1">👑 LEAD</div>}
             <div className="text-xs font-bold text-[var(--muted)] uppercase tracking-wide mb-1">{p.guestName}</div>
-            <div className="text-2xl font-mono text-[var(--accent)]">{total(p)}</div>
+            <div className="text-2xl font-mono text-[var(--accent)]">{totals.get(p.id) ?? 0}</div>
           </div>
         ))}
       </div>
@@ -118,7 +137,7 @@ export default function ScorekeeperBoard({
                     placeholder="0"
                   />
                 </td>
-                <td className="p-2 sm:p-3 font-mono text-lg sm:text-xl font-medium text-[var(--accent)]">{total(p)}</td>
+                <td className="p-2 sm:p-3 font-mono text-lg sm:text-xl font-medium text-[var(--accent)]">{totals.get(p.id) ?? 0}</td>
               </tr>
             ))}
           </tbody>

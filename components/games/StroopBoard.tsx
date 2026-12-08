@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import Link from 'next/link'
 import { saveKidsSession } from '@/app/actions/kids-session'
 
 const COLORS = ['red', 'green', 'blue', 'yellow', 'orange', 'purple', 'pink', 'black'] as const
@@ -143,9 +144,9 @@ export default function StroopBoard() {
   if (phase === 'setup') return (
     <main className="max-w-2xl mx-auto p-6 md:p-10">
       <div className="flex flex-wrap items-baseline gap-2 sm:gap-3 mb-6 pb-4 border-b-2 border-[var(--ink)]">
-        <a href="/" className="text-3xl font-extrabold tracking-tight leading-none">
+        <Link href="/" className="text-3xl font-extrabold tracking-tight leading-none">
           ZU<span className="text-[var(--accent)]">N</span>O
-        </a>
+        </Link>
         <span className="text-[var(--muted)] font-semibold text-sm">| Say the Color</span>
       </div>
 

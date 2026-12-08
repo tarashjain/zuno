@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { submitScore } from '@/app/actions/score'
 import { useLiveBoard } from '@/components/room/useLiveBoard'
 
@@ -27,29 +27,36 @@ const DEFAULT_STATE: FiveSecondState = {
   roundStartedAt: null,
 }
 
-function scoreTotal(p: Player) {
-  return p.scores.reduce((s, x) => s + x.points, 0)
-}
-
 export default function FiveSecondRuleBoard({
   session,
   players: initialPlayers,
   words,
+  initialBoardState,
 }: {
   session: Session
   players: Player[]
   words: Word[]
+  initialBoardState?: FiveSecondState | null
 }) {
+  const hydratedState: FiveSecondState = initialBoardState && typeof initialBoardState === 'object' && 'round' in initialBoardState && 'phase' in initialBoardState
+    ? initialBoardState
+    : DEFAULT_STATE
   const { boardState, setBoardState, players, setPlayers } = useLiveBoard<FiveSecondState, Player>(
     session.id,
-    DEFAULT_STATE,
+    hydratedState,
     initialPlayers
   )
   const [saving, setSaving] = useState(false)
   const [now, setNow] = useState(() => Date.now())
 
+  const wordsById = useMemo(() => new Map(words.map(w => [w.id, w])), [words])
+  const totalsById = useMemo(
+    () => new Map(players.map(p => [p.id, p.scores.reduce((s, x) => s + x.points, 0)])),
+    [players]
+  )
+
   const currentPlayer = players[boardState.currentPlayerIndex] ?? players[0]
-  const phrase = boardState.phraseId !== null ? words.find(w => w.id === boardState.phraseId) ?? null : null
+  const phrase = boardState.phraseId !== null ? wordsById.get(boardState.phraseId) ?? null : null
 
   // Tick locally while a round is counting down so every device's clock stays smooth,
   // but the countdown's origin (roundStartedAt) is shared, so everyone sees the same time left.
@@ -80,19 +87,22 @@ export default function FiveSecondRuleBoard({
     const points = madeIt ? 1 : 0
     const notes = `"${phrase.word}" — ${madeIt ? 'named 3 in time' : 'ran out of time'}`
 
-    await submitScore(session.id, currentPlayer.id, points, boardState.round, notes)
+    try {
+      await submitScore(session.id, currentPlayer.id, points, boardState.round, notes)
 
-    setPlayers(
-      players.map(p => (p.id === currentPlayer.id ? { ...p, scores: [...p.scores, { points, round: boardState.round, notes }] } : p))
-    )
-    setBoardState({
-      currentPlayerIndex: (boardState.currentPlayerIndex + 1) % players.length,
-      round: boardState.round + 1,
-      phase: 'idle',
-      phraseId: null,
-      roundStartedAt: null,
-    })
-    setSaving(false)
+      setPlayers(prev =>
+        prev.map(p => (p.id === currentPlayer.id ? { ...p, scores: [...p.scores, { points, round: boardState.round, notes }] } : p))
+      )
+      setBoardState({
+        currentPlayerIndex: (boardState.currentPlayerIndex + 1) % players.length,
+        round: boardState.round + 1,
+        phase: 'idle',
+        phraseId: null,
+        roundStartedAt: null,
+      })
+    } finally {
+      setSaving(false)
+    }
   }
 
   if (players.length === 0) {
@@ -208,17 +218,20 @@ export default function FiveSecondRuleBoard({
 
       <div className="space-y-2">
         <p className="text-xs font-bold uppercase tracking-widest text-[var(--muted)] mb-1">Scoreboard</p>
-        {players.map(p => (
-          <div
-            key={p.id}
-            className="flex items-center justify-between bg-white border-2 border-[var(--border)] rounded-xl px-4 py-3"
-          >
-            <span className="font-extrabold">{p.guestName}</span>
-            <span className="font-mono text-[var(--accent)] font-bold">
-              {scoreTotal(p)} pt{scoreTotal(p) !== 1 ? 's' : ''}
-            </span>
-          </div>
-        ))}
+        {players.map(p => {
+          const pts = totalsById.get(p.id) ?? 0
+          return (
+            <div
+              key={p.id}
+              className="flex items-center justify-between bg-white border-2 border-[var(--border)] rounded-xl px-4 py-3"
+            >
+              <span className="font-extrabold">{p.guestName}</span>
+              <span className="font-mono text-[var(--accent)] font-bold">
+                {pts} pt{pts !== 1 ? 's' : ''}
+              </span>
+            </div>
+          )
+        })}
       </div>
     </div>
   )

@@ -1,6 +1,6 @@
 'use client'
 
-import { useId } from 'react'
+import { memo, useId } from 'react'
 
 const SECTORS = [
   { label: '50s–80s', color: '#665640' },
@@ -12,12 +12,32 @@ const SECTORS = [
   { label: '2000s', color: '#466c75' },
   { label: '2010+', color: '#567460' },
 ]
+
 const point = (angle: number, radius: number) => {
   const radians = (angle - 90) * Math.PI / 180
   return { x: 180 + radius * Math.cos(radians), y: 180 + radius * Math.sin(radians) }
 }
 
-export default function BollywoodBeatsWheel({ rotation, duration, moving, selectedSlot, onFinish }: {
+const TICKS = Array.from({ length: 64 }, (_, i) => {
+  const a = point(i * 360 / 64, 168)
+  const b = point(i * 360 / 64, i % 8 === 0 ? 173 : 170)
+  return { x1: a.x, y1: a.y, x2: b.x, y2: b.y, major: i % 8 === 0 }
+})
+
+const SECTOR_GEOMETRY = SECTORS.map((sector, i) => {
+  const a = point(i * 45, 157)
+  const b = point((i + 1) * 45, 157)
+  const label = point(i * 45 + 22.5, 113)
+  return {
+    ...sector,
+    d: `M180 180 L${a.x} ${a.y} A157 157 0 0 1 ${b.x} ${b.y} Z`,
+    labelX: label.x,
+    labelY: label.y,
+    labelTransform: `rotate(${i * 45 + 22.5}, ${label.x}, ${label.y})`,
+  }
+})
+
+function BollywoodBeatsWheel({ rotation, duration, moving, selectedSlot, onFinish }: {
   rotation: number
   duration: number
   moving: boolean
@@ -37,26 +57,21 @@ export default function BollywoodBeatsWheel({ rotation, duration, moving, select
         <circle cx="180" cy="180" r="174" fill="#f3eee3" stroke="#d5c8ad" />
         <circle cx="180" cy="180" r="167" fill={`url(#${id}-brass)`} />
         <circle cx="180" cy="180" r="161" fill="#292c27" />
-        {Array.from({ length: 64 }, (_, i) => {
-          const a = point(i * 360 / 64, 168)
-          const b = point(i * 360 / 64, i % 8 === 0 ? 173 : 170)
-          return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#806a44" strokeWidth={i % 8 === 0 ? 1.5 : 0.6} />
-        })}
+        {TICKS.map((tick, i) => (
+          <line key={i} x1={tick.x1} y1={tick.y1} x2={tick.x2} y2={tick.y2} stroke="#806a44" strokeWidth={tick.major ? 1.5 : 0.6} />
+        ))}
       </svg>
       <svg viewBox="0 0 360 360" className="absolute inset-0 w-full h-full" aria-hidden="true"
         onTransitionEnd={event => { if (event.target === event.currentTarget && event.propertyName === 'transform') onFinish() }}
         style={{ transform: `rotate(${rotation}deg)`, transformOrigin: '50% 50%', transition: `transform ${duration}ms cubic-bezier(0.16, 0, 0.12, 1)`, willChange: moving ? 'transform' : undefined }}>
-        {SECTORS.map((sector, i) => {
-          const a = point(i * 45, 157)
-          const b = point((i + 1) * 45, 157)
-          const label = point(i * 45 + 22.5, 113)
-          return <g key={i}>
-            <path d={`M180 180 L${a.x} ${a.y} A157 157 0 0 1 ${b.x} ${b.y} Z`} fill={sector.color} stroke="#d6c39c" strokeWidth="0.7" />
-            <path d={`M180 180 L${a.x} ${a.y} A157 157 0 0 1 ${b.x} ${b.y} Z`} fill="#fff0c4" opacity={selectedSlot === i ? 0.18 : 0} style={{ transition: 'opacity 300ms ease' }} />
-            <text x={label.x} y={label.y} transform={`rotate(${i * 45 + 22.5}, ${label.x}, ${label.y})`}
+        {SECTOR_GEOMETRY.map((sector, i) => (
+          <g key={i}>
+            <path d={sector.d} fill={sector.color} stroke="#d6c39c" strokeWidth="0.7" />
+            <path d={sector.d} fill="#fff0c4" opacity={selectedSlot === i ? 0.18 : 0} style={{ transition: 'opacity 300ms ease' }} />
+            <text x={sector.labelX} y={sector.labelY} transform={sector.labelTransform}
               textAnchor="middle" dominantBaseline="middle" fill="#fff8e8" fontSize="14" fontFamily="Georgia, serif" letterSpacing="0.5">{sector.label}</text>
           </g>
-        })}
+        ))}
         <circle cx="180" cy="180" r="151" fill="none" stroke="#efdfbc" strokeOpacity="0.35" strokeWidth="0.7" />
         <circle cx="180" cy="180" r="76" fill="none" stroke="#efdfbc" strokeOpacity="0.25" strokeWidth="0.7" />
       </svg>
@@ -75,3 +90,5 @@ export default function BollywoodBeatsWheel({ rotation, duration, moving, select
     </div>
   )
 }
+
+export default memo(BollywoodBeatsWheel)

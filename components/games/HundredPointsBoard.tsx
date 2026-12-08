@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { submitHundredPointsEntry, completeHundredPointsRound, type HundredPointsPublic } from '@/app/actions/hundred-points'
 import { useLiveBoard } from '@/components/room/useLiveBoard'
 
@@ -8,17 +8,44 @@ type Session = { id: string; mode: string }
 
 const DEFAULT_STATE: HundredPointsPublic = { kind: 'hundred-points', round: 1, roundKey: 'initial', entries: {}, eliminated: [], winnerIds: null }
 
-export default function HundredPointsBoard({ session, players: initialPlayers, isHost, myPlayerId }: { session: Session; players: Player[]; isHost: boolean; myPlayerId: number | null }) {
-  const { boardState, replaceBoardState, players } = useLiveBoard<HundredPointsPublic, Player>(session.id, DEFAULT_STATE, initialPlayers)
+export default function HundredPointsBoard({
+  session,
+  players: initialPlayers,
+  isHost,
+  myPlayerId,
+  initialBoardState,
+}: {
+  session: Session
+  players: Player[]
+  isHost: boolean
+  myPlayerId: number | null
+  initialBoardState?: HundredPointsPublic | null
+}) {
+  const { boardState, replaceBoardState, players } = useLiveBoard<HundredPointsPublic, Player>(
+    session.id,
+    initialBoardState?.kind === 'hundred-points' ? initialBoardState : DEFAULT_STATE,
+    initialPlayers
+  )
   const [myEntryInput, setMyEntryInput] = useState('')
   const [localEntries, setLocalEntries] = useState<Record<number, string>>({})
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const isLocal = session.mode === 'local'
-  const total = (p: Player) => p.scores.reduce((s, x) => s + x.points, 0)
-  const isEliminated = (p: Player) => boardState.eliminated.includes(p.id)
-  const activePlayers = players.filter(p => !isEliminated(p))
+  const eliminatedSet = useMemo(() => new Set(boardState.eliminated), [boardState.eliminated])
+  const { totals, sortedPlayers, activePlayers } = useMemo(() => {
+    const map = new Map<number, number>()
+    for (const p of players) {
+      map.set(p.id, p.scores.reduce((s, x) => s + x.points, 0))
+    }
+    return {
+      totals: map,
+      sortedPlayers: [...players].sort((a, b) => (map.get(a.id) ?? 0) - (map.get(b.id) ?? 0)),
+      activePlayers: players.filter(p => !eliminatedSet.has(p.id)),
+    }
+  }, [players, eliminatedSet])
+  const total = (p: Player) => totals.get(p.id) ?? 0
+  const isEliminated = (p: Player) => eliminatedSet.has(p.id)
   const finished = boardState.winnerIds !== null
 
   useEffect(() => {
@@ -45,13 +72,10 @@ export default function HundredPointsBoard({ session, players: initialPlayers, i
     setSaving(true)
     setError(null)
     try {
-      if (isLocal) {
-        for (const p of activePlayers) {
-          const points = parseInt(localEntries[p.id]) || 0
-          await submitHundredPointsEntry(session.id, p.id, points)
-        }
-      }
-      const next = await completeHundredPointsRound(session.id)
+      const batchEntries = isLocal
+        ? Object.fromEntries(activePlayers.map(p => [String(p.id), parseInt(localEntries[p.id]) || 0]))
+        : undefined
+      const next = await completeHundredPointsRound(session.id, batchEntries)
       replaceBoardState(next)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not complete the round')
@@ -59,7 +83,7 @@ export default function HundredPointsBoard({ session, players: initialPlayers, i
   }
 
   const myEntry = myPlayerId !== null ? boardState.entries[String(myPlayerId)] : null
-  const iAmEliminated = myPlayerId !== null && boardState.eliminated.includes(myPlayerId)
+  const iAmEliminated = myPlayerId !== null && eliminatedSet.has(myPlayerId)
 
   if (players.length === 0) {
     return (
@@ -74,7 +98,7 @@ export default function HundredPointsBoard({ session, players: initialPlayers, i
     <div>
       {/* Standings */}
       <div className="flex gap-3 flex-wrap mb-6">
-        {[...players].sort((a, b) => total(a) - total(b)).map(p => {
+        {sortedPlayers.map(p => {
           const out = isEliminated(p)
           const won = boardState.winnerIds?.includes(p.id)
           return (

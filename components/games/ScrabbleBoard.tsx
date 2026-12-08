@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLiveBoard } from '@/components/room/useLiveBoard'
 import {
   startScrabbleGame, getScrabbleRack, playScrabbleWord, exchangeScrabbleTiles, passScrabbleTurn,
@@ -20,8 +20,24 @@ const BONUS_COLOR: Record<Exclude<CellBonus, null>, string> = {
 }
 const A_TO_Z = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i))
 
-export default function ScrabbleBoard({ session, players: initialPlayers, isHost, myPlayerId }: { session: Session; players: Player[]; isHost: boolean; myPlayerId: number | null }) {
-  const { boardState, replaceBoardState, players } = useLiveBoard<ScrabblePublic | null, Player>(session.id, null, initialPlayers)
+export default function ScrabbleBoard({
+  session,
+  players: initialPlayers,
+  isHost,
+  myPlayerId,
+  initialBoardState = null,
+}: {
+  session: Session
+  players: Player[]
+  isHost: boolean
+  myPlayerId: number | null
+  initialBoardState?: ScrabblePublic | null
+}) {
+  const { boardState, replaceBoardState, players } = useLiveBoard<ScrabblePublic | null, Player>(
+    session.id,
+    initialBoardState?.kind === 'scrabble' ? initialBoardState : null,
+    initialPlayers
+  )
   const [myRack, setMyRack] = useState<string[] | null>(null)
   const [pending, setPending] = useState<PendingTile[]>([])
   const [selectedRackIndex, setSelectedRackIndex] = useState<number | null>(null)
@@ -35,7 +51,8 @@ export default function ScrabbleBoard({ session, players: initialPlayers, isHost
   const isLocal = session.mode === 'local'
   const isPlaying = boardState?.phase === 'playing'
   const turnPlayerId = boardState && boardState.phase === 'playing' ? boardState.turnOrder[boardState.turnIndex] : null
-  const turnPlayerName = players.find(p => p.id === turnPlayerId)?.guestName ?? '—'
+  const playerNames = useMemo(() => new Map(players.map(p => [p.id, p.guestName])), [players])
+  const turnPlayerName = turnPlayerId !== null ? (playerNames.get(turnPlayerId) ?? '—') : '—'
   const canInteract = isPlaying && (isLocal || myPlayerId === turnPlayerId)
   const rackVisible = isPlaying && canInteract && (isLocal ? revealed : myRack !== null)
 
@@ -54,7 +71,17 @@ export default function ScrabbleBoard({ session, players: initialPlayers, isHost
     getScrabbleRack(session.id, myPlayerId).then(r => setMyRack(r.rack)).catch(e => setError(e instanceof Error ? e.message : 'Could not load your tiles'))
   }, [boardState?.turnKey, isLocal, isPlaying, myPlayerId, turnPlayerId, myRack, session.id])
 
-  const usedRackIndices = new Set(pending.map(p => p.rackIndex))
+  const { pendingByCell, usedRackIndices } = useMemo(() => {
+    const byCell = new Map<number, PendingTile>()
+    const used = new Set<number>()
+    for (const tile of pending) {
+      byCell.set(tile.row * BOARD_SIZE + tile.col, tile)
+      used.add(tile.rackIndex)
+    }
+    return { pendingByCell: byCell, usedRackIndices: used }
+  }, [pending])
+
+  const exchangeSet = useMemo(() => new Set(exchangeIndices), [exchangeIndices])
 
   const startGame = async () => {
     setLoading(true)
@@ -184,9 +211,9 @@ export default function ScrabbleBoard({ session, players: initialPlayers, isHost
             </div>
             {boardState.lastMove && (
               <div className="text-sm mt-1 opacity-90">
-                {boardState.lastMove.type === 'play' && `${players.find(p => p.id === boardState.lastMove?.playerId)?.guestName ?? '—'} played ${boardState.lastMove.words.join(' + ')} (+${boardState.lastMove.score})`}
-                {boardState.lastMove.type === 'exchange' && `${players.find(p => p.id === boardState.lastMove?.playerId)?.guestName ?? '—'} exchanged tiles`}
-                {boardState.lastMove.type === 'pass' && `${players.find(p => p.id === boardState.lastMove?.playerId)?.guestName ?? '—'} passed`}
+                {boardState.lastMove.type === 'play' && `${playerNames.get(boardState.lastMove.playerId) ?? '—'} played ${boardState.lastMove.words.join(' + ')} (+${boardState.lastMove.score})`}
+                {boardState.lastMove.type === 'exchange' && `${playerNames.get(boardState.lastMove.playerId) ?? '—'} exchanged tiles`}
+                {boardState.lastMove.type === 'pass' && `${playerNames.get(boardState.lastMove.playerId) ?? '—'} passed`}
               </div>
             )}
           </div>
@@ -214,7 +241,7 @@ export default function ScrabbleBoard({ session, players: initialPlayers, isHost
       <div className="bg-white border-2 border-[var(--border)] rounded-2xl p-2 sm:p-4 overflow-x-auto">
         <div className="grid gap-[2px] mx-auto" style={{ gridTemplateColumns: `repeat(${BOARD_SIZE}, minmax(0, 1fr))`, maxWidth: '560px' }}>
           {boardState.board.map((row, r) => row.map((cell, c) => {
-            const pendingHere = pending.find(p => p.row === r && p.col === c)
+            const pendingHere = pendingByCell.get(r * BOARD_SIZE + c)
             const bonus = getCellBonus(r, c)
             const isCenter = r === CENTER.row && c === CENTER.col
             const canPlaceHere = canInteract && rackVisible && !cell && !pendingHere && boardState.phase === 'playing'
@@ -281,7 +308,7 @@ export default function ScrabbleBoard({ session, players: initialPlayers, isHost
                 {myRack.map((letter, idx) => {
                   const used = usedRackIndices.has(idx)
                   const isSelected = selectedRackIndex === idx
-                  const isMarkedForExchange = exchangeIndices.includes(idx)
+                  const isMarkedForExchange = exchangeSet.has(idx)
                   return (
                     <button
                       key={idx}

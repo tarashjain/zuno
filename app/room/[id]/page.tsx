@@ -1,27 +1,46 @@
 import prisma from '@/lib/db'
+import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import LobbyLive from '@/components/room/LobbyLive'
 import ShareCodeButtons from '@/components/room/ShareCodeButtons'
-import { getRoomActor } from '@/lib/room-auth'
+import { resolveRoomActor } from '@/lib/room-auth'
 import { roomHasExpired } from '@/lib/room-expiry'
 
 export default async function GameRoom({ params }: { params: { id: string } }) {
-  let session = await prisma.gameSession.findUnique({
+  const session = await prisma.gameSession.findUnique({
     where: { id: params.id },
-    include: { game: true, players: { orderBy: { joinedAt: 'asc' }, include: { scores: true } } },
+    select: {
+      id: true,
+      code: true,
+      mode: true,
+      status: true,
+      hostEmail: true,
+      createdAt: true,
+      game: { select: { name: true, slug: true } },
+      players: {
+        orderBy: { joinedAt: 'asc' },
+        select: {
+          id: true,
+          guestName: true,
+          ready: true,
+          scores: { select: { points: true } },
+        },
+      },
+    },
   })
 
   if (!session) return notFound()
 
-  if (roomHasExpired(session.game.slug, session.status, session.createdAt)) {
+  let status = session.status
+  if (roomHasExpired(session.game.slug, status, session.createdAt)) {
     await prisma.gameSession.update({ where: { id: params.id }, data: { status: 'completed' } })
-    session.status = 'completed'
+    status = 'completed'
   }
 
-  const actor = await getRoomActor(params.id)
+  const actor = await resolveRoomActor({ ...session, status })
 
   // Only verified room members may enter an active game.
-  if (session.status === 'active') {
+  if (status === 'active') {
     if (actor.authorized) redirect(`/room/${params.id}/play`)
     return (
       <main className="mx-auto max-w-lg px-4 py-12">
@@ -33,18 +52,19 @@ export default async function GameRoom({ params }: { params: { id: string } }) {
   }
 
   // Completed games show a summary — never allow rejoining.
-  if (session.status === 'completed') {
+  if (status === 'completed') {
     const topScores = session.players.map(p => ({
+      id: p.id,
       name: p.guestName,
-      total: p.scores?.reduce((sum: number, s: { points: number }) => sum + s.points, 0) ?? 0,
+      total: p.scores.reduce((sum, s) => sum + s.points, 0),
     })).sort((a, b) => b.total - a.total)
     const maxScore = topScores[0]?.total ?? 0
     return (
       <main className="max-w-2xl mx-auto px-4 py-10">
         <div className="flex flex-wrap items-baseline gap-2 sm:gap-3 mb-6 pb-4 border-b-2 border-[var(--ink)]">
-          <a href="/" className="text-3xl font-extrabold tracking-tight leading-none">
+          <Link href="/" className="text-3xl font-extrabold tracking-tight leading-none">
             ZU<span className="text-[var(--accent)]">N</span>O
-          </a>
+          </Link>
           <span className="text-[var(--muted)] font-semibold text-sm">| {session.game.name}</span>
         </div>
         <p className="text-xs font-bold uppercase tracking-widest text-[var(--muted)] mb-1">Game Ended</p>
@@ -55,7 +75,7 @@ export default async function GameRoom({ params }: { params: { id: string } }) {
         {topScores.length > 0 ? (
           <ul className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl divide-y divide-[var(--border)] mb-8">
             {topScores.map((p, i) => (
-              <li key={p.name} className={`flex items-center justify-between px-5 py-4 ${p.total === maxScore && maxScore > 0 ? 'bg-yellow-50' : ''}`}>
+              <li key={p.id} className={`flex items-center justify-between px-5 py-4 ${p.total === maxScore && maxScore > 0 ? 'bg-yellow-50' : ''}`}>
                 <span className="font-bold">{i === 0 && maxScore > 0 ? '🏆 ' : ''}{p.name}</span>
                 <span className="text-xl font-black">{p.total} pt{p.total !== 1 ? 's' : ''}</span>
               </li>
@@ -64,9 +84,9 @@ export default async function GameRoom({ params }: { params: { id: string } }) {
         ) : (
           <p className="text-[var(--muted)] mb-8">No scores recorded for this session.</p>
         )}
-        <a href="/history" className="inline-block px-6 py-3 bg-[var(--accent)] text-white font-bold rounded-xl hover:brightness-110 transition-all">
+        <Link href="/history" className="inline-block px-6 py-3 bg-[var(--accent)] text-white font-bold rounded-xl hover:brightness-110 transition-all">
           ← Back to My Games
-        </a>
+        </Link>
       </main>
     )
   }
@@ -81,9 +101,9 @@ export default async function GameRoom({ params }: { params: { id: string } }) {
     <main className="max-w-2xl mx-auto p-6 md:p-10">
       {/* Header */}
       <div className="flex flex-wrap items-baseline gap-2 sm:gap-3 mb-6 pb-4 border-b-2 border-[var(--ink)]">
-        <a href="/" className="text-3xl font-extrabold tracking-tight leading-none">
+        <Link href="/" className="text-3xl font-extrabold tracking-tight leading-none">
           ZU<span className="text-[var(--accent)]">N</span>O
-        </a>
+        </Link>
         <span className="text-[var(--muted)] font-semibold text-sm break-words">| {session.game.name}</span>
       </div>
 
@@ -120,7 +140,7 @@ export default async function GameRoom({ params }: { params: { id: string } }) {
         sessionId={params.id}
         mode={session.mode}
         isHost={isHost}
-        initialStatus={session.status}
+        initialStatus={status}
         initialPlayers={session.players.map(p => ({ id: p.id, guestName: p.guestName, ready: p.ready }))}
         initialMyPlayerId={myPlayerId}
       />

@@ -52,16 +52,21 @@ export function createCashierState(input: { title: string; unit: string; default
   }
 }
 
-function activePlayer(ledger: CashierLedger, id: string) {
-  const player = ledger.players.find(item => item.id === id && item.status === 'playing')
-  if (!player) throw new Error('Choose a player who is still at the table.')
+type ReplayIndex = {
+  byId: Map<string, CashierPlayer>
+  names: Set<string>
+}
+
+function activePlayer(byId: Map<string, CashierPlayer>, id: string) {
+  const player = byId.get(id)
+  if (!player || player.status !== 'playing') throw new Error('Choose a player who is still at the table.')
   return player
 }
 
-function transfer(ledger: CashierLedger, from: string, to: string, amount: number) {
+function transfer(ledger: CashierLedger, byId: Map<string, CashierPlayer>, from: string, to: string, amount: number) {
   if (from === to) throw new Error('Choose a different recipient.')
-  const source = from === BANK ? null : activePlayer(ledger, from)
-  const target = to === BANK ? null : activePlayer(ledger, to)
+  const source = from === BANK ? null : activePlayer(byId, from)
+  const target = to === BANK ? null : activePlayer(byId, to)
   if (amount > (source ? source.buyIn : ledger.bankBuyIn)) throw new Error('The transfer exceeds the recorded buy-in balance.')
   if (source) source.buyIn -= amount
   else ledger.bankBuyIn -= amount
@@ -69,77 +74,110 @@ function transfer(ledger: CashierLedger, from: string, to: string, amount: numbe
   else ledger.bankBuyIn += amount
 }
 
-function apply(ledger: CashierLedger, event: CashierEvent) {
+function apply(ledger: CashierLedger, index: ReplayIndex, event: CashierEvent) {
   const action = event.action
   if (!action || typeof action !== 'object') throw new Error('Invalid table action.')
   switch (action.type) {
     case 'add': {
       const name = cleanName(action.name)
+      const lower = name.toLowerCase()
       checkAmount(action.amount, true)
-      if (ledger.players.some(player => player.name.toLowerCase() === name.toLowerCase())) throw new Error('That name is already recorded. Use a different name.')
-      ledger.players.push({ id: event.id, name, buyIn: action.amount, cashOut: 0, status: 'playing' })
+      if (index.names.has(lower)) throw new Error('That name is already recorded. Use a different name.')
+      const player: CashierPlayer = { id: event.id, name, buyIn: action.amount, cashOut: 0, status: 'playing' }
+      ledger.players.push(player)
+      index.byId.set(player.id, player)
+      index.names.add(lower)
+      ledger.collected += action.amount
+      ledger.available += action.amount
       break
     }
     case 'buy-in':
       checkAmount(action.amount)
-      activePlayer(ledger, action.playerId).buyIn += action.amount
+      activePlayer(index.byId, action.playerId).buyIn += action.amount
+      ledger.collected += action.amount
+      ledger.available += action.amount
       break
     case 'transfer':
       checkAmount(action.amount)
-      transfer(ledger, action.from, action.to, action.amount)
+      transfer(ledger, index.byId, action.from, action.to, action.amount)
       break
     case 'remove': {
-      const player = activePlayer(ledger, action.playerId)
-      transfer(ledger, player.id, action.to, player.buyIn)
+      const player = activePlayer(index.byId, action.playerId)
+      transfer(ledger, index.byId, player.id, action.to, player.buyIn)
       player.status = 'removed'
       break
     }
     case 'cash-out': {
       checkAmount(action.amount, true)
-      const player = activePlayer(ledger, action.playerId)
+      const player = activePlayer(index.byId, action.playerId)
       if (action.amount > ledger.available) throw new Error('The cash-out exceeds the bank available. Check the amount or missing buy-ins.')
       player.cashOut = action.amount
       player.status = 'settled'
+      ledger.paid += action.amount
+      ledger.available -= action.amount
       break
     }
     default: throw new Error('Unknown table action.')
   }
-  ledger.collected = ledger.bankBuyIn + ledger.players.reduce((sum, player) => sum + player.buyIn, 0)
-  ledger.paid = ledger.players.reduce((sum, player) => sum + player.cashOut, 0)
-  ledger.available = ledger.collected - ledger.paid
   if (!Number.isSafeInteger(ledger.collected) || ledger.collected > MAX_AMOUNT * 100) throw new Error('This table has reached its amount limit.')
 }
 
-export function cashierLedger(state: CashierState): CashierLedger {
+function buildLedgerWithIndex(state: CashierState): { ledger: CashierLedger; index: ReplayIndex } {
   const collected = state.initialPlayers.length * state.defaultBuyIn
+  const players: CashierPlayer[] = state.initialPlayers.map(player => ({ ...player, buyIn: state.defaultBuyIn, cashOut: 0, status: 'playing' }))
+  const index: ReplayIndex = {
+    byId: new Map(players.map(player => [player.id, player])),
+    names: new Set(players.map(player => player.name.toLowerCase())),
+  }
   const ledger: CashierLedger = {
-    players: state.initialPlayers.map(player => ({ ...player, buyIn: state.defaultBuyIn, cashOut: 0, status: 'playing' })),
+    players,
     bankBuyIn: 0, collected, paid: 0, available: collected,
   }
-  for (const event of state.events) if (!event.undoneAt) apply(ledger, event)
-  return ledger
+  for (const event of state.events) if (!event.undoneAt) apply(ledger, index, event)
+  return { ledger, index }
+}
+
+export function cashierLedger(state: CashierState): CashierLedger {
+  return buildLedgerWithIndex(state).ledger
 }
 
 export function appendCashierEvent(state: CashierState, event: CashierEvent): CashierState {
   if (typeof event.id !== 'string' || !event.id || event.id === BANK || state.initialPlayers.some(player => player.id === event.id) || state.events.some(item => item.id === event.id)) throw new Error('Invalid or repeated transaction.')
   if (typeof event.note !== 'string' || event.note.length > 200) throw new Error('Keep notes under 200 characters.')
-  apply(cashierLedger(state), event)
+  const { ledger, index } = buildLedgerWithIndex(state)
+  apply(ledger, index, event)
   return { ...state, revision: state.revision + 1, events: [...state.events, event] }
 }
 
 export function undoCashierEvent(state: CashierState, at: string): CashierState {
-  const last = [...state.events].reverse().find(event => !event.undoneAt)
-  if (!last) throw new Error('There is nothing to undo yet.')
-  return { ...state, revision: state.revision + 1, events: state.events.map(event => event.id === last.id ? { ...event, undoneAt: at } : event) }
+  let targetIndex = -1
+  for (let i = state.events.length - 1; i >= 0; i--) {
+    if (!state.events[i].undoneAt) { targetIndex = i; break }
+  }
+  if (targetIndex === -1) throw new Error('There is nothing to undo yet.')
+  const events = state.events.slice()
+  events[targetIndex] = { ...events[targetIndex], undoneAt: at }
+  return { ...state, revision: state.revision + 1, events }
 }
 
-export function describeCashierEvent(event: CashierEvent, state: CashierState) {
+export function createCashierNameMap(state: CashierState): Map<string, string> {
+  const names = new Map<string, string>()
+  for (const player of state.initialPlayers) names.set(player.id, player.name)
+  for (const item of state.events) {
+    if (item.action.type === 'add') names.set(item.id, item.action.name)
+  }
+  return names
+}
+
+export function describeCashierEvent(event: CashierEvent, state: CashierState, nameMap?: Map<string, string>) {
   const unit = state.unit
   const name = (id: string) => {
     if (id === BANK) return 'bank'
+    if (nameMap) return nameMap.get(id) ?? 'player'
     const initial = state.initialPlayers.find(player => player.id === id)
+    if (initial) return initial.name
     const joined = state.events.find(item => item.id === id)?.action
-    return initial?.name ?? (joined?.type === 'add' ? joined.name : 'player')
+    return joined?.type === 'add' ? joined.name : 'player'
   }
   const action = event.action
   switch (action.type) {

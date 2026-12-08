@@ -30,6 +30,36 @@ export async function submitScore(
   revalidatePath(`/room/${sessionId}/play`)
 }
 
+export async function submitRoundScores(
+  sessionId: string,
+  round: number,
+  entries: { playerId: number; points: number; notes?: string }[]
+) {
+  const { room } = await requireRoomActor(sessionId)
+  if (room.status !== 'active') throw new Error('The game is not active.')
+  if (room.game.slug !== 'score-keeper') throw new Error('Use this game’s scoring action.')
+  if (!Number.isInteger(round) || round < 1 || round > 2_147_483_647) throw new Error('Round must be a positive whole number.')
+  if (!Array.isArray(entries) || entries.length === 0) throw new Error('Enter at least one score.')
+
+  for (const entry of entries) {
+    if (!Number.isInteger(entry.points) || entry.points < -2_147_483_648 || entry.points > 2_147_483_647) {
+      throw new Error('Score must be a valid whole number.')
+    }
+  }
+
+  const playerIds = Array.from(new Set(entries.map(e => e.playerId)))
+  const validPlayers = await prisma.sessionPlayer.findMany({
+    where: { sessionId, id: { in: playerIds } },
+    select: { id: true },
+  })
+  if (validPlayers.length !== playerIds.length) throw new Error('Player does not belong to this room.')
+
+  await prisma.score.createMany({
+    data: entries.map(e => ({ playerId: e.playerId, points: e.points, round, notes: e.notes })),
+  })
+  revalidatePath(`/room/${sessionId}/play`)
+}
+
 export async function joinSession(
   sessionId: string,
   guestName: string
@@ -38,7 +68,10 @@ export async function joinSession(
   if (!name) return { ok: false, reason: 'Enter a name.' }
   if (name.length > 40) return { ok: false, reason: 'Name must be 40 characters or fewer.' }
 
-  const room = await prisma.gameSession.findUnique({ where: { id: sessionId } })
+  const room = await prisma.gameSession.findUnique({
+    where: { id: sessionId },
+    select: { status: true, mode: true, hostEmail: true },
+  })
   if (!room) return { ok: false, reason: 'Room not found.' }
   if (room.status !== 'lobby') return { ok: false, reason: 'This game has already started.' }
 
@@ -61,6 +94,7 @@ export async function joinSession(
 
   const existing = await prisma.sessionPlayer.findFirst({
     where: { sessionId, guestName: { equals: name, mode: 'insensitive' } },
+    select: { id: true },
   })
   if (existing) return { ok: false, reason: `"${name}" is already in this game — pick a different name.` }
 
@@ -68,7 +102,7 @@ export async function joinSession(
   try {
     const signToken = createPlayerTokenSigner(sessionId)
     player = await prisma.$transaction(async tx => {
-      const joined = await tx.sessionPlayer.create({ data: { sessionId, guestName: name } })
+      const joined = await tx.sessionPlayer.create({ data: { sessionId, guestName: name }, select: { id: true } })
       cookies().set(playerCookieName(sessionId), signToken(joined.id), {
         path: '/',
         httpOnly: true,
@@ -92,7 +126,7 @@ export async function toggleReady(sessionId: string, playerId: number) {
 
   const player = await prisma.sessionPlayer.findUnique({
     where: { id: playerId },
-    include: { session: { select: { status: true } } },
+    select: { sessionId: true, ready: true, session: { select: { status: true } } },
   })
   if (!player || player.sessionId !== sessionId) return { ok: false, reason: 'Player not found.' }
   if (player.session.status !== 'lobby') return { ok: false, reason: 'This game has already started.' }
@@ -106,8 +140,10 @@ export async function removePlayer(
   sessionId: string,
   playerId: number
 ): Promise<{ ok: boolean; reason?: string }> {
-  const authSession = await getServerSession(authOptions)
-  const room = await prisma.gameSession.findUnique({ where: { id: sessionId } })
+  const [authSession, room] = await Promise.all([
+    getServerSession(authOptions),
+    prisma.gameSession.findUnique({ where: { id: sessionId }, select: { status: true, hostEmail: true } }),
+  ])
   if (!room) return { ok: false, reason: 'Room not found.' }
   if (!authSession?.user?.email || authSession.user.email !== room.hostEmail) {
     return { ok: false, reason: 'Only the host can remove players.' }
@@ -120,12 +156,18 @@ export async function removePlayer(
 }
 
 export async function startSession(sessionId: string): Promise<{ ok: boolean; reason?: string }> {
-  const authSession = await getServerSession(authOptions)
-
-  const gameSession = await prisma.gameSession.findUnique({
-    where: { id: sessionId },
-    include: { players: true },
-  })
+  const [authSession, gameSession] = await Promise.all([
+    getServerSession(authOptions),
+    prisma.gameSession.findUnique({
+      where: { id: sessionId },
+      select: {
+        status: true,
+        mode: true,
+        hostEmail: true,
+        players: { select: { id: true, ready: true } },
+      },
+    }),
+  ])
 
   if (!gameSession) return { ok: false, reason: 'Room not found.' }
 

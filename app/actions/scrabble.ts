@@ -60,14 +60,17 @@ function nextRound(players: { scores: { round: number }[] }[]) {
   return Math.max(0, ...players.flatMap(p => p.scores.map(s => s.round))) + 1
 }
 
-// Ends the game: penalizes every player still holding tiles, and — if someone went out by
-// emptying their rack — awards them the sum of everyone else's leftover tile values.
-async function tallyEndGame(
-  players: { id: number; scores: { round: number }[] }[],
+// Computes end-of-game penalty/bonus rows and final winners from existing scores + pending rows.
+function computeEndGame(
+  players: { id: number; scores: { round: number; points: number }[] }[],
   racks: Record<string, string[]>,
   wentOutPlayerId: number | null,
+  priorRows: Prisma.ScoreCreateManyInput[] = [],
 ) {
-  const round = nextRound(players)
+  const round = Math.max(
+    nextRound(players),
+    ...priorRows.map(r => (r.round ?? 0) + 1),
+  )
   const rows: Prisma.ScoreCreateManyInput[] = []
   let bonusPool = 0
 
@@ -82,18 +85,16 @@ async function tallyEndGame(
   if (wentOutPlayerId !== null && bonusPool > 0) {
     rows.push({ playerId: wentOutPlayerId, round, points: bonusPool, notes: "Opponents' leftover tiles" })
   }
-  if (rows.length > 0) {
-    await prisma.score.createMany({ data: rows })
-  }
 
-  // Winner(s) = highest cumulative score across all rounds, including what was just written.
   const totals = new Map<number, number>()
-  for (const player of players) totals.set(player.id, 0)
-  const allScores = await prisma.score.findMany({ where: { playerId: { in: players.map(p => p.id) } } })
-  for (const s of allScores) totals.set(s.playerId, (totals.get(s.playerId) ?? 0) + s.points)
+  for (const player of players) {
+    totals.set(player.id, player.scores.reduce((sum, s) => sum + s.points, 0))
+  }
+  for (const row of priorRows) totals.set(row.playerId, (totals.get(row.playerId) ?? 0) + row.points)
+  for (const row of rows) totals.set(row.playerId, (totals.get(row.playerId) ?? 0) + row.points)
   const maxTotal = Math.max(...Array.from(totals.values()))
   const winnerIds = players.filter(p => totals.get(p.id) === maxTotal).map(p => p.id)
-  return winnerIds
+  return { rows, winnerIds }
 }
 
 export async function startScrabbleGame(sessionId: string): Promise<ScrabblePublic> {
@@ -101,7 +102,10 @@ export async function startScrabbleGame(sessionId: string): Promise<ScrabblePubl
   if (room.status !== 'active') throw new Error('The game is not active.')
   if (room.game.slug !== 'scrabble') throw new Error('Invalid game room.')
 
-  const session = await prisma.gameSession.findUnique({ where: { id: sessionId }, include: { players: true } })
+  const session = await prisma.gameSession.findUnique({
+    where: { id: sessionId },
+    select: { boardState: true, players: { select: { id: true } } },
+  })
   if (!session) throw new Error('Session not found')
 
   const existing = session.boardState as ScrabblePublic | null
@@ -166,7 +170,7 @@ export async function playScrabbleWord(sessionId: string, playerId: number, plac
 
   const session = await prisma.gameSession.findUnique({
     where: { id: sessionId },
-    select: { boardState: true, secretState: true, players: { include: { scores: true } } },
+    select: { boardState: true, secretState: true, players: { select: { id: true, scores: { select: { round: true, points: true } } } } },
   })
   const publicState = session?.boardState as ScrabblePublic | null
   const secretState = session?.secretState as ScrabbleSecret | null
@@ -195,18 +199,24 @@ export async function playScrabbleWord(sessionId: string, playerId: number, plac
   const newRack = [...rack, ...drawn]
 
   const round = nextRound(session.players)
-  await prisma.score.create({
-    data: { playerId, round, points: validation.result.totalScore, notes: validation.result.words.map(w => w.text).join(' + ') },
-  })
+  const playScoreRow: Prisma.ScoreCreateManyInput = {
+    playerId,
+    round,
+    points: validation.result.totalScore,
+    notes: validation.result.words.map(w => w.text).join(' + '),
+  }
 
   const gameEnds = bagAfterDraw.length === 0 && newRack.length === 0
 
   let winnerIds: number[] | null = null
   let nextTurnIndex = publicState.turnIndex
   const nextRacks: Record<string, string[]> = { ...secretState.racks, [String(playerId)]: newRack }
+  const scoreRows: Prisma.ScoreCreateManyInput[] = [playScoreRow]
 
   if (gameEnds) {
-    winnerIds = await tallyEndGame(session.players, nextRacks, playerId)
+    const endGame = computeEndGame(session.players, nextRacks, playerId, [playScoreRow])
+    winnerIds = endGame.winnerIds
+    scoreRows.push(...endGame.rows)
   } else {
     nextTurnIndex = (publicState.turnIndex + 1) % publicState.turnOrder.length
   }
@@ -225,7 +235,10 @@ export async function playScrabbleWord(sessionId: string, playerId: number, plac
   }
   const nextSecret: ScrabbleSecret = { kind: 'scrabble', bag: bagAfterDraw, racks: nextRacks }
 
-  await prisma.gameSession.update({ where: { id: sessionId }, data: { boardState: asInputJson(nextPublic), secretState: asInputJson(nextSecret) } })
+  await prisma.$transaction([
+    prisma.score.createMany({ data: scoreRows }),
+    prisma.gameSession.update({ where: { id: sessionId }, data: { boardState: asInputJson(nextPublic), secretState: asInputJson(nextSecret) } }),
+  ])
   revalidatePath(`/room/${sessionId}/play`)
 
   return { state: nextPublic, rack: newRack, score: validation.result.totalScore, words: validation.result.words.map(w => w.text) }
@@ -280,7 +293,7 @@ export async function passScrabbleTurn(sessionId: string, playerId: number) {
 
   const session = await prisma.gameSession.findUnique({
     where: { id: sessionId },
-    select: { boardState: true, secretState: true, players: { include: { scores: true } } },
+    select: { boardState: true, secretState: true, players: { select: { id: true, scores: { select: { round: true, points: true } } } } },
   })
   const publicState = session?.boardState as ScrabblePublic | null
   const secretState = session?.secretState as ScrabbleSecret | null
@@ -292,8 +305,11 @@ export async function passScrabbleTurn(sessionId: string, playerId: number) {
   const fullLap = consecutivePasses >= publicState.turnOrder.length
 
   let winnerIds: number[] | null = null
+  let endRows: Prisma.ScoreCreateManyInput[] = []
   if (fullLap) {
-    winnerIds = await tallyEndGame(session.players, secretState.racks, null)
+    const endGame = computeEndGame(session.players, secretState.racks, null)
+    winnerIds = endGame.winnerIds
+    endRows = endGame.rows
   }
 
   const nextPublic: ScrabblePublic = {
@@ -306,7 +322,10 @@ export async function passScrabbleTurn(sessionId: string, playerId: number) {
     winnerIds,
   }
 
-  await prisma.gameSession.update({ where: { id: sessionId }, data: { boardState: asInputJson(nextPublic) } })
+  await prisma.$transaction([
+    ...(endRows.length > 0 ? [prisma.score.createMany({ data: endRows })] : []),
+    prisma.gameSession.update({ where: { id: sessionId }, data: { boardState: asInputJson(nextPublic) } }),
+  ])
   revalidatePath(`/room/${sessionId}/play`)
 
   return { state: nextPublic }

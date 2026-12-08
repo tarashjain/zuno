@@ -55,6 +55,7 @@ type Difficulty = 'easy' | 'medium' | 'hard' | 'nightmare'
 const MEMORIZE_SECS: Record<Difficulty, number> = { easy: 5, medium: 3, hard: 2, nightmare: 3 }
 const ROUNDS_OPTIONS = [3, 5, 10]
 const DEFAULT_GUESS = { h: 180, s: 50, v: 50 }
+const HUE_GRADIENT = 'linear-gradient(to right,hsl(0,100%,50%),hsl(30,100%,50%),hsl(60,100%,50%),hsl(90,100%,50%),hsl(120,100%,50%),hsl(150,100%,50%),hsl(180,100%,50%),hsl(210,100%,50%),hsl(240,100%,50%),hsl(270,100%,50%),hsl(300,100%,50%),hsl(330,100%,50%),hsl(360,100%,50%))'
 
 function LiveScores({ players, scores, currentPlayer }: { players: string[]; scores: number[]; currentPlayer: number }) {
   if (players.length < 2) return null
@@ -138,16 +139,20 @@ export default function HuePerfectBoard() {
     if (intervalRef.current) { clearInterval(intervalRef.current); intervalRef.current = null }
   }
 
-  function startCountdown(secs: number, onDone: () => void) {
+  function startCountdown(secs: number) {
     clearTimer()
     setCountdown(secs)
     intervalRef.current = setInterval(() => {
-      setCountdown(prev => {
-        if (prev <= 1) { clearTimer(); onDone(); return 0 }
-        return prev - 1
-      })
+      setCountdown(prev => (prev <= 1 ? 0 : prev - 1))
     }, 1000)
   }
+
+  useEffect(() => {
+    if (phase === 'memorize' && !isFlashing && countdown === 0) {
+      clearTimer()
+      setPhase('recreate')
+    }
+  }, [phase, isFlashing, countdown])
 
   function goToMemorize(t: typeof target, diff: Difficulty) {
     setTarget(t)
@@ -157,10 +162,10 @@ export default function HuePerfectBoard() {
       setIsFlashing(true)
       flashTimeoutRef.current = setTimeout(() => {
         setIsFlashing(false)
-        startCountdown(MEMORIZE_SECS[diff], () => setPhase('recreate'))
+        startCountdown(MEMORIZE_SECS[diff])
       }, 700)
     } else {
-      startCountdown(MEMORIZE_SECS[diff], () => setPhase('recreate'))
+      startCountdown(MEMORIZE_SECS[diff])
     }
   }
 
@@ -221,7 +226,6 @@ export default function HuePerfectBoard() {
   }
 
   const btn = 'px-5 py-3 rounded-xl font-bold transition-colors'
-  const hueGradient = 'linear-gradient(to right,hsl(0,100%,50%),hsl(30,100%,50%),hsl(60,100%,50%),hsl(90,100%,50%),hsl(120,100%,50%),hsl(150,100%,50%),hsl(180,100%,50%),hsl(210,100%,50%),hsl(240,100%,50%),hsl(270,100%,50%),hsl(300,100%,50%),hsl(330,100%,50%),hsl(360,100%,50%))'
 
   function handleAdd() {
     const name = inputName.trim()
@@ -238,9 +242,9 @@ export default function HuePerfectBoard() {
     <main className="max-w-2xl mx-auto p-6 md:p-10">
       {/* Header — matches lobby style */}
       <div className="flex flex-wrap items-baseline gap-2 sm:gap-3 mb-6 pb-4 border-b-2 border-[var(--ink)]">
-        <a href="/" className="text-3xl font-extrabold tracking-tight leading-none">
+        <Link href="/" className="text-3xl font-extrabold tracking-tight leading-none">
           ZU<span className="text-[var(--accent)]">N</span>O
-        </a>
+        </Link>
         <span className="text-[var(--muted)] font-semibold text-sm break-words">| Hue Perfect</span>
       </div>
 
@@ -391,7 +395,7 @@ export default function HuePerfectBoard() {
           <div className="flex justify-between text-sm font-bold mb-3">
             <span>Hue</span><span>{guess.h}°</span>
           </div>
-          <div className="relative h-4 rounded-full" style={{ background: hueGradient }}>
+          <div className="relative h-4 rounded-full" style={{ background: HUE_GRADIENT }}>
             <input type="range" min={0} max={360} value={guess.h}
               onChange={e => setGuess(g => ({ ...g, h: Number(e.target.value) }))}
               className="absolute inset-0 w-full opacity-0 cursor-pointer h-full" />

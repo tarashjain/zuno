@@ -14,13 +14,19 @@ export default function ImposterBoard({
   players: initialPlayers,
   isHost,
   myPlayerId,
+  initialBoardState = null,
 }: {
   session: Session
   players: Player[]
   isHost: boolean
   myPlayerId: number | null
+  initialBoardState?: PublicState
 }) {
-  const { boardState, replaceBoardState, players } = useLiveBoard<PublicState, Player>(session.id, null, initialPlayers)
+  const { boardState, replaceBoardState, players } = useLiveBoard<PublicState, Player>(
+    session.id,
+    initialBoardState?.kind === 'imposter' ? initialBoardState : null,
+    initialPlayers
+  )
   const [holding, setHolding] = useState<Record<number, boolean>>({})
   const [secrets, setSecrets] = useState<Record<number, PlayerSecret>>({})
   const [reveal, setReveal] = useState<Reveal | null>(null)

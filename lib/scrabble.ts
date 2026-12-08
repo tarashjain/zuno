@@ -2,6 +2,10 @@
 // no 'use server' here, since this is imported by both app/actions/scrabble.ts and the client
 // board component.
 
+import { shuffle } from '@/lib/shuffle'
+
+export { shuffle }
+
 export const BOARD_SIZE = 15
 export const RACK_SIZE = 7
 export const CENTER = { row: 7, col: 7 }
@@ -67,15 +71,6 @@ export function emptyBoard(): Board {
   return Array.from({ length: BOARD_SIZE }, () => Array<PlacedTile | null>(BOARD_SIZE).fill(null))
 }
 
-export function shuffle<T>(values: T[]): T[] {
-  const arr = [...values]
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[arr[i], arr[j]] = [arr[j], arr[i]]
-  }
-  return arr
-}
-
 export function createShuffledBag(): string[] {
   const bag: string[] = []
   for (const [letter, count] of Object.entries(TILE_DISTRIBUTION)) {
@@ -98,26 +93,22 @@ export function sumRackValue(rack: string[]): number {
   return rack.reduce((sum, tile) => sum + (tile === BLANK ? 0 : (LETTER_VALUES[tile] ?? 0)), 0)
 }
 
+function cellKey(row: number, col: number): number {
+  return row * BOARD_SIZE + col
+}
+
 function isOccupied(board: Board, row: number, col: number): boolean {
   return row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE && board[row][col] !== null
 }
 
-function tileAt(board: Board, placements: Placement[], row: number, col: number): PlacedTile | null {
-  const placed = placements.find(p => p.row === row && p.col === col)
-  if (placed) return { letter: placed.letter, isBlank: placed.isBlank }
-  return board[row]?.[col] ?? null
-}
-
-function isNewlyPlaced(placements: Placement[], row: number, col: number): boolean {
-  return placements.some(p => p.row === row && p.col === col)
-}
-
 type WordSpan = { cells: { row: number; col: number }[] }
 
-function extendWord(board: Board, placements: Placement[], axis: 'row' | 'col', fixed: number, from: number, to: number): WordSpan {
+function extendWord(board: Board, placementMap: Map<number, Placement>, axis: 'row' | 'col', fixed: number, from: number, to: number): WordSpan {
   let start = from
   let end = to
-  const occupiedAt = (i: number) => (axis === 'row' ? isOccupied(board, fixed, i) || isNewlyPlaced(placements, fixed, i) : isOccupied(board, i, fixed) || isNewlyPlaced(placements, i, fixed))
+  const occupiedAt = (i: number) => (axis === 'row'
+    ? isOccupied(board, fixed, i) || placementMap.has(cellKey(fixed, i))
+    : isOccupied(board, i, fixed) || placementMap.has(cellKey(i, fixed)))
 
   while (start - 1 >= 0 && occupiedAt(start - 1)) start--
   while (end + 1 < BOARD_SIZE && occupiedAt(end + 1)) end++
@@ -129,18 +120,18 @@ function extendWord(board: Board, placements: Placement[], axis: 'row' | 'col', 
   return { cells }
 }
 
-function wordText(board: Board, placements: Placement[], cells: { row: number; col: number }[]): string {
-  return cells.map(({ row, col }) => tileAt(board, placements, row, col)?.letter ?? '').join('')
-}
-
-function scoreWord(board: Board, placements: Placement[], cells: { row: number; col: number }[]): number {
+function scoreAndTextWord(board: Board, placementMap: Map<number, Placement>, cells: { row: number; col: number }[]): WordResult {
   let wordMultiplier = 1
   let sum = 0
+  let text = ''
   for (const { row, col } of cells) {
-    const tile = tileAt(board, placements, row, col)
+    const key = cellKey(row, col)
+    const placed = placementMap.get(key)
+    const tile = placed ? { letter: placed.letter, isBlank: placed.isBlank } : (board[row]?.[col] ?? null)
     if (!tile) continue
+    text += tile.letter
     const base = tileValue(tile.letter, tile.isBlank)
-    if (isNewlyPlaced(placements, row, col)) {
+    if (placed) {
       const bonus = getCellBonus(row, col)
       let contribution = base
       if (bonus === 'TL') contribution = base * 3
@@ -152,7 +143,7 @@ function scoreWord(board: Board, placements: Placement[], cells: { row: number; 
       sum += base
     }
   }
-  return sum * wordMultiplier
+  return { text, score: sum * wordMultiplier }
 }
 
 export function validatePlacement(board: Board, placements: Placement[], isFirstMove: boolean): ValidationResult {
@@ -160,6 +151,8 @@ export function validatePlacement(board: Board, placements: Placement[], isFirst
     return { ok: false, error: 'Place between 1 and 7 tiles.' }
   }
 
+  const placementMap = new Map<number, Placement>()
+  let minRow = BOARD_SIZE, maxRow = -1, minCol = BOARD_SIZE, maxCol = -1
   for (const p of placements) {
     if (p.row < 0 || p.row >= BOARD_SIZE || p.col < 0 || p.col >= BOARD_SIZE) {
       return { ok: false, error: 'Placement is out of bounds.' }
@@ -167,37 +160,39 @@ export function validatePlacement(board: Board, placements: Placement[], isFirst
     if (board[p.row][p.col] !== null) {
       return { ok: false, error: 'That square is already occupied.' }
     }
+    const key = cellKey(p.row, p.col)
+    if (placementMap.has(key)) {
+      return { ok: false, error: 'You placed two tiles on the same square.' }
+    }
+    placementMap.set(key, p)
+    if (p.row < minRow) minRow = p.row
+    if (p.row > maxRow) maxRow = p.row
+    if (p.col < minCol) minCol = p.col
+    if (p.col > maxCol) maxCol = p.col
   }
-
-  const seen = new Set(placements.map(p => `${p.row},${p.col}`))
-  if (seen.size !== placements.length) {
-    return { ok: false, error: 'You placed two tiles on the same square.' }
-  }
-
-  const rows = new Set(placements.map(p => p.row))
-  const cols = new Set(placements.map(p => p.col))
 
   let axis: 'row' | 'col'
   let fixed: number
 
   if (placements.length > 1) {
-    if (rows.size === 1) {
+    if (minRow === maxRow) {
       axis = 'row'
-      fixed = placements[0].row
-    } else if (cols.size === 1) {
+      fixed = minRow
+    } else if (minCol === maxCol) {
       axis = 'col'
-      fixed = placements[0].col
+      fixed = minCol
     } else {
       return { ok: false, error: 'Tiles must all be in one row or one column.' }
     }
 
     // No-gap check: every cell strictly between the placed tiles must be occupied
     // (either by another new placement or an existing board tile).
-    const varying = placements.map(p => (axis === 'row' ? p.col : p.row)).sort((a, b) => a - b)
-    for (let i = varying[0]; i <= varying[varying.length - 1]; i++) {
+    const lo = axis === 'row' ? minCol : minRow
+    const hi = axis === 'row' ? maxCol : maxRow
+    for (let i = lo; i <= hi; i++) {
       const occupiedHere = axis === 'row'
-        ? (isOccupied(board, fixed, i) || isNewlyPlaced(placements, fixed, i))
-        : (isOccupied(board, i, fixed) || isNewlyPlaced(placements, i, fixed))
+        ? (isOccupied(board, fixed, i) || placementMap.has(cellKey(fixed, i)))
+        : (isOccupied(board, i, fixed) || placementMap.has(cellKey(i, fixed)))
       if (!occupiedHere) {
         return { ok: false, error: 'Placed tiles must form one continuous line with no gaps.' }
       }
@@ -212,13 +207,13 @@ export function validatePlacement(board: Board, placements: Placement[], isFirst
     fixed = axis === 'row' ? row : col
   }
 
-  if (isFirstMove) {
-    const coversCenter = placements.some(p => p.row === CENTER.row && p.col === CENTER.col)
-    if (!coversCenter) return { ok: false, error: 'The first word must cover the center square.' }
+  if (isFirstMove && !placementMap.has(cellKey(CENTER.row, CENTER.col))) {
+    return { ok: false, error: 'The first word must cover the center square.' }
   }
 
-  const varyingCoords = placements.map(p => (axis === 'row' ? p.col : p.row))
-  const mainSpan = extendWord(board, placements, axis, fixed, Math.min(...varyingCoords), Math.max(...varyingCoords))
+  const mainLo = axis === 'row' ? minCol : minRow
+  const mainHi = axis === 'row' ? maxCol : maxRow
+  const mainSpan = extendWord(board, placementMap, axis, fixed, mainLo, mainHi)
 
   if (mainSpan.cells.length < 2) {
     return { ok: false, error: 'A word must be at least two letters, and connect to the board.' }
@@ -230,7 +225,7 @@ export function validatePlacement(board: Board, placements: Placement[], isFirst
   for (const p of placements) {
     const crossFixed = crossAxis === 'row' ? p.row : p.col
     const along = crossAxis === 'row' ? p.col : p.row
-    const span = extendWord(board, placements, crossAxis, crossFixed, along, along)
+    const span = extendWord(board, placementMap, crossAxis, crossFixed, along, along)
     if (span.cells.length >= 2) crossWords.push(span)
   }
 
@@ -239,10 +234,9 @@ export function validatePlacement(board: Board, placements: Placement[], isFirst
     return { ok: false, error: 'Your word must connect to a tile already on the board.' }
   }
 
-  const words: WordResult[] = []
-  words.push({ text: wordText(board, placements, mainSpan.cells), score: scoreWord(board, placements, mainSpan.cells) })
+  const words: WordResult[] = [scoreAndTextWord(board, placementMap, mainSpan.cells)]
   for (const cw of crossWords) {
-    words.push({ text: wordText(board, placements, cw.cells), score: scoreWord(board, placements, cw.cells) })
+    words.push(scoreAndTextWord(board, placementMap, cw.cells))
   }
 
   const bingo = placements.length === RACK_SIZE

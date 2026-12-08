@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { setBoardState as persistBoardState } from '@/app/actions/board'
 
 /**
@@ -15,27 +15,61 @@ export function useLiveBoard<TState, TPlayer extends { id: number }>(
 ) {
   const [boardState, setBoardStateRaw] = useState<TState>(initialBoardState)
   const [players, setPlayers] = useState<TPlayer[]>(initialPlayers)
+  const lastPayloadRef = useRef<string | null>(null)
 
   useEffect(() => {
-    const interval = setInterval(async () => {
+    let active = true
+    let inFlight = false
+    let controller: AbortController | null = null
+
+    const poll = async () => {
+      if (!active || inFlight || document.visibilityState === 'hidden') return
+      inFlight = true
+      controller = new AbortController()
       try {
-        const res = await fetch(`/api/room/${sessionId}/board`, { cache: 'no-store' })
-        if (!res.ok) return
-        const data = await res.json()
+        const res = await fetch(`/api/room/${sessionId}/board`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        })
+        if (!res.ok || !active) return
+        const text = await res.text()
+        if (!active || !text || text === lastPayloadRef.current) return
+        lastPayloadRef.current = text
+        const data = JSON.parse(text)
         if (!data) return
         setBoardStateRaw((prev: TState) => (data.boardState ?? prev) as TState)
         setPlayers(data.players)
       } catch {
-        // transient network error — next poll will retry
+        // transient network error or abort — next poll will retry
+      } finally {
+        inFlight = false
       }
-    }, pollMs)
-    return () => clearInterval(interval)
+    }
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') void poll()
+    }
+
+    const interval = setInterval(poll, pollMs)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      active = false
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      controller?.abort()
+    }
   }, [sessionId, pollMs])
 
-  const setBoardState = (next: TState) => {
+  const replaceBoardState = useCallback((next: TState | ((prev: TState) => TState)) => {
+    lastPayloadRef.current = null
     setBoardStateRaw(next)
-    persistBoardState(sessionId, next)
-  }
+  }, [])
 
-  return { boardState, setBoardState, replaceBoardState: setBoardStateRaw, players, setPlayers }
+  const setBoardState = useCallback((next: TState) => {
+    lastPayloadRef.current = null
+    setBoardStateRaw(next)
+    void persistBoardState(sessionId, next)
+  }, [sessionId])
+
+  return { boardState, setBoardState, replaceBoardState, players, setPlayers }
 }

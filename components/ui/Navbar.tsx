@@ -76,8 +76,9 @@ export default function Navbar() {
   const [mobileExpanded, setMobileExpanded] = useState<string | null>(null)
   const navRef = useRef<HTMLDivElement>(null)
 
-  // Close dropdown on outside click
+  // Close dropdown on outside click (only listen while a dropdown is open)
   useEffect(() => {
+    if (!openCat) return
     const handler = (e: MouseEvent) => {
       if (navRef.current && !navRef.current.contains(e.target as Node)) {
         setOpenCat(null)
@@ -85,7 +86,7 @@ export default function Navbar() {
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
-  }, [])
+  }, [openCat])
 
   useEffect(() => { setMobileOpen(false); setOpenCat(null) }, [pathname])
 
@@ -373,14 +374,6 @@ export default function Navbar() {
           )}
         </div>
       </div>
-
-      <style>{`
-        @keyframes animate-in {
-          from { opacity: 0; transform: translateY(-6px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-        .animate-in { animation: animate-in 0.15s ease; }
-      `}</style>
     </>
   )
 }

@@ -28,23 +28,28 @@ export async function startWavelengthRound(sessionId: string): Promise<Wavelengt
   if (room.status !== 'active') throw new Error('The game is not active.')
   if (room.game.slug !== 'wavelength') throw new Error('Invalid game room.')
 
-  const session = await prisma.gameSession.findUnique({ where: { id: sessionId }, include: { players: true } })
-  if (!session) throw new Error('Session not found')
+  const [players, spectraCount] = await Promise.all([
+    prisma.sessionPlayer.findMany({ where: { sessionId }, select: { id: true }, orderBy: { joinedAt: 'asc' } }),
+    prisma.wavelengthSpectrum.count(),
+  ])
 
   const isLocal = room.mode === 'local'
   if (isLocal) {
-    if (session.players.length < 2) throw new Error('Add at least two players so they can be split into two teams.')
-  } else if (session.players.length < 4) {
+    if (players.length < 2) throw new Error('Add at least two players so they can be split into two teams.')
+  } else if (players.length < 4) {
     throw new Error('Share-code Wavelength needs at least 4 players split into two teams.')
   }
 
-  const spectra = await prisma.wavelengthSpectrum.findMany({ select: { leftLabel: true, rightLabel: true } })
-  if (spectra.length === 0) throw new Error('No Wavelength spectra are configured.')
-  const chosen = spectra[Math.floor(Math.random() * spectra.length)]
-  const psychic = session.players[Math.floor(Math.random() * session.players.length)]
+  if (spectraCount === 0) throw new Error('No Wavelength spectra are configured.')
+  const chosen = await prisma.wavelengthSpectrum.findFirst({
+    skip: Math.floor(Math.random() * spectraCount),
+    select: { leftLabel: true, rightLabel: true },
+  })
+  if (!chosen) throw new Error('No Wavelength spectra are configured.')
+  const psychic = players[Math.floor(Math.random() * players.length)]
 
   // Divide players into two teams by join order (alternating), so every round has balanced sides.
-  const teams: Record<string, 'A' | 'B'> = Object.fromEntries(session.players.map((p, i) => [String(p.id), i % 2 === 0 ? 'A' : 'B']))
+  const teams: Record<string, 'A' | 'B'> = Object.fromEntries(players.map((p, i) => [String(p.id), i % 2 === 0 ? 'A' : 'B']))
 
   const publicState: WavelengthPublic = {
     kind: 'wavelength',
@@ -131,7 +136,7 @@ export async function revealWavelengthRound(sessionId: string) {
   await requireRoomHost(sessionId)
   const session = await prisma.gameSession.findUnique({
     where: { id: sessionId },
-    select: { id: true, boardState: true, secretState: true, players: { include: { scores: true } } },
+    select: { id: true, boardState: true, secretState: true, players: { select: { id: true, scores: { select: { round: true } } } } },
   })
   const publicState = session?.boardState as WavelengthPublic | null
   const secretState = session?.secretState as WavelengthSecret | null
@@ -154,12 +159,15 @@ export async function revealWavelengthRound(sessionId: string) {
 
   // award points to all players on psychicTeam
   const round = Math.max(0, ...players.flatMap(p => p.scores.map(s => s.round))) + 1
-  if (points > 0) {
-    await prisma.$transaction(players.filter(p => teamOf(p.id) === psychicTeam).map(p => prisma.score.create({ data: { playerId: p.id, points, round, notes: 'Wavelength' } })))
-  }
-
   const nextState: WavelengthPublic = { ...publicState, phase: 'revealed', target, pointer }
-  await prisma.gameSession.update({ where: { id: sessionId }, data: { boardState: asInputJson(nextState) } })
+  const scoreRows = points > 0
+    ? players.filter(p => teamOf(p.id) === psychicTeam).map(p => ({ playerId: p.id, points, round, notes: 'Wavelength' }))
+    : []
+
+  await prisma.$transaction([
+    ...(scoreRows.length > 0 ? [prisma.score.createMany({ data: scoreRows })] : []),
+    prisma.gameSession.update({ where: { id: sessionId }, data: { boardState: asInputJson(nextState) } }),
+  ])
   revalidatePath(`/room/${sessionId}/play`)
 
   return { state: nextState, points, distance: dist }

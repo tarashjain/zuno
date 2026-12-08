@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto'
 import { Prisma } from '@prisma/client'
 import prisma from '@/lib/db'
 import { requireRoomActor, requireRoomHost } from '@/lib/room-auth'
+import { sample, shuffle } from '@/lib/shuffle'
 
 type ImposterSecret = { kind: 'imposter'; pairId: number; imposterId: number }
 type ImposterPublic = { kind: 'imposter'; roundKey: string; revealed: boolean }
@@ -26,15 +27,19 @@ type CodenamesPublic = {
 }
 
 const asInputJson = (value: unknown) => value as Prisma.InputJsonValue
-const shuffle = <T,>(values: T[]) => [...values].sort(() => Math.random() - 0.5)
 
 async function getCodenamesSession(sessionId: string) {
   const session = await prisma.gameSession.findUnique({
     where: { id: sessionId },
-    include: { game: true, players: { select: { id: true } } },
+    select: {
+      boardState: true,
+      game: { select: { slug: true } },
+      players: { select: { id: true } },
+    },
   })
   if (!session || session.game.slug !== 'bollywood-code-names') throw new Error('Invalid game room.')
-  return session
+  const state = session.boardState as CodenamesPublic | null
+  return { players: session.players, existing: state?.kind === 'codenames' ? state : null }
 }
 
 async function getExistingCodenamesPublic(sessionId: string): Promise<CodenamesPublic | null> {
@@ -56,19 +61,22 @@ async function assertActingAsPlayer(sessionId: string, playerId: number) {
 export async function startImposterRound(sessionId: string): Promise<ImposterPublic> {
   const { room } = await requireRoomHost(sessionId)
   if (room.status !== 'active') throw new Error('The game is not active.')
+  if (room.game.slug !== 'imposter') throw new Error('Invalid game room.')
 
-  const session = await prisma.gameSession.findUnique({
-    where: { id: sessionId },
-    include: { game: true, players: { select: { id: true } } },
+  const [players, pairCount] = await Promise.all([
+    prisma.sessionPlayer.findMany({ where: { sessionId }, select: { id: true } }),
+    prisma.imposterPair.count(),
+  ])
+  if (players.length === 0) throw new Error('Add at least one player.')
+  if (pairCount === 0) throw new Error('No Imposter word pairs are configured.')
+
+  const pair = await prisma.imposterPair.findFirst({
+    skip: Math.floor(Math.random() * pairCount),
+    select: { id: true },
   })
-  if (!session || session.game.slug !== 'imposter') throw new Error('Invalid game room.')
-  if (session.players.length === 0) throw new Error('Add at least one player.')
+  if (!pair) throw new Error('No Imposter word pairs are configured.')
 
-  const pairs = await prisma.imposterPair.findMany({ select: { id: true } })
-  if (pairs.length === 0) throw new Error('No Imposter word pairs are configured.')
-
-  const pair = pairs[Math.floor(Math.random() * pairs.length)]
-  const imposter = session.players[Math.floor(Math.random() * session.players.length)]
+  const imposter = players[Math.floor(Math.random() * players.length)]
   const publicState: ImposterPublic = { kind: 'imposter', roundKey: randomUUID(), revealed: false }
   const secretState: ImposterSecret = { kind: 'imposter', pairId: pair.id, imposterId: imposter.id }
 
@@ -151,11 +159,10 @@ export async function revealImposterRound(sessionId: string) {
 
 export async function setCodenamesTeams(sessionId: string, playerTeams: Record<string, PlayerTeam>): Promise<CodenamesPublic> {
   await requireRoomHost(sessionId)
-  const session = await getCodenamesSession(sessionId)
-  const existing = await getExistingCodenamesPublic(sessionId)
+  const { players, existing } = await getCodenamesSession(sessionId)
   if (existing && existing.phase !== 'setup') throw new Error('Teams can only be changed before the round starts.')
 
-  const validIds = new Set(session.players.map(p => p.id))
+  const validIds = new Set(players.map(p => p.id))
   for (const idStr of Object.keys(playerTeams)) {
     if (!validIds.has(Number(idStr))) throw new Error('Unknown player in team assignment.')
   }
@@ -177,12 +184,11 @@ export async function setCodenamesTeams(sessionId: string, playerTeams: Record<s
 
 export async function randomizeCodenamesTeams(sessionId: string): Promise<CodenamesPublic> {
   await requireRoomHost(sessionId)
-  const session = await getCodenamesSession(sessionId)
-  const existing = await getExistingCodenamesPublic(sessionId)
+  const { players, existing } = await getCodenamesSession(sessionId)
   if (existing && existing.phase !== 'setup') throw new Error('Teams can only be changed before the round starts.')
-  if (session.players.length < 4) throw new Error('Add at least 4 players — 2 per team, since the Spymaster cannot also guess.')
+  if (players.length < 4) throw new Error('Add at least 4 players — 2 per team, since the Spymaster cannot also guess.')
 
-  const shuffled = shuffle(session.players.map(p => p.id))
+  const shuffled = shuffle(players.map(p => p.id))
   const mid = Math.ceil(shuffled.length / 2)
   const redIds = shuffled.slice(0, mid)
   const blueIds = shuffled.slice(mid)
@@ -224,12 +230,14 @@ export async function startCodenamesGame(sessionId: string): Promise<CodenamesPu
   const { room } = await requireRoomHost(sessionId)
   if (room.status !== 'active') throw new Error('The game is not active.')
   const isLocal = room.mode === 'local'
-  const session = await getCodenamesSession(sessionId)
+  const [{ players, existing }, allWords] = await Promise.all([
+    getCodenamesSession(sessionId),
+    prisma.bollywoodWord.findMany({ select: { id: true, word: true } }),
+  ])
 
-  const existing = await getExistingCodenamesPublic(sessionId)
   const playerTeams = existing?.playerTeams ?? {}
-  const redIds = session.players.map(p => p.id).filter(id => playerTeams[String(id)] === 'red')
-  const blueIds = session.players.map(p => p.id).filter(id => playerTeams[String(id)] === 'blue')
+  const redIds = players.map(p => p.id).filter(id => playerTeams[String(id)] === 'red')
+  const blueIds = players.map(p => p.id).filter(id => playerTeams[String(id)] === 'blue')
   if (redIds.length < 2 || blueIds.length < 2) {
     throw new Error('Each team needs at least 2 players — a Spymaster and at least one guesser.')
   }
@@ -243,10 +251,8 @@ export async function startCodenamesGame(sessionId: string): Promise<CodenamesPu
     spymasters.blue = blueIds[Math.floor(Math.random() * blueIds.length)]
   }
 
-  const words = shuffle(await prisma.bollywoodWord.findMany({
-    select: { id: true, word: true },
-  })).slice(0, 25)
-  if (words.length < 25) throw new Error('At least 25 Codenames words are required.')
+  if (allWords.length < 25) throw new Error('At least 25 Codenames words are required.')
+  const words = sample(allWords, 25)
 
   // The starting team gets one extra agent to contact (per the rulebook, whichever
   // color borders the shared key card goes first, with 9 agents vs. the other's 8).
@@ -348,7 +354,9 @@ export async function revealCodenamesCard(sessionId: string, playerId: number, c
   const actor = await assertActingAsPlayer(sessionId, playerId)
   const isLocal = actor.room.mode === 'local'
   const isLocalHost = actor.isHost && isLocal
-  const existing = await getExistingCodenamesPublic(sessionId)
+  const session = await prisma.gameSession.findUnique({ where: { id: sessionId }, select: { boardState: true, secretState: true } })
+  const rawBoard = session?.boardState as CodenamesPublic | null
+  const existing = rawBoard?.kind === 'codenames' ? rawBoard : null
   if (!existing || existing.phase !== 'guess' || !existing.turn || !existing.grid || !existing.totals) {
     throw new Error('No guess is expected right now.')
   }
@@ -359,7 +367,6 @@ export async function revealCodenamesCard(sessionId: string, playerId: number, c
   if (existing.revealed[String(cardId)]) throw new Error('That card is already revealed.')
   if (!existing.grid.some(card => card.id === cardId)) throw new Error('Card is not on this board.')
 
-  const session = await prisma.gameSession.findUnique({ where: { id: sessionId }, select: { secretState: true } })
   const secretState = session?.secretState as CodenamesSecret | null
   if (secretState?.kind !== 'codenames') throw new Error('Card assignments are unavailable.')
   const cardTeam = secretState.cardTeams[String(cardId)]
@@ -398,13 +405,14 @@ export async function revealCodenamesCard(sessionId: string, playerId: number, c
 
 export async function getCodenamesSpymasterGrid(sessionId: string, requestedPlayerId: number) {
   const actor = await requireRoomActor(sessionId)
-  const existing = await getExistingCodenamesPublic(sessionId)
+  const session = await prisma.gameSession.findUnique({ where: { id: sessionId }, select: { boardState: true, secretState: true } })
+  const rawBoard = session?.boardState as CodenamesPublic | null
+  const existing = rawBoard?.kind === 'codenames' ? rawBoard : null
   if (!existing) throw new Error('No Codenames game is active.')
   const isDesignatedSpymaster = existing.spymasters.red === requestedPlayerId || existing.spymasters.blue === requestedPlayerId
   const mayRead = (actor.playerId === requestedPlayerId && isDesignatedSpymaster) || (actor.isHost && actor.room.mode === 'local')
   if (!mayRead) throw new Error('Only a spymaster may view the key card.')
 
-  const session = await prisma.gameSession.findUnique({ where: { id: sessionId }, select: { secretState: true } })
   const secretState = session?.secretState as CodenamesSecret | null
   if (secretState?.kind !== 'codenames') throw new Error('No Codenames game is active.')
   return secretState.cardTeams

@@ -1,9 +1,9 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { updateCashier } from '@/app/actions/cashier'
-import { appendCashierEvent, cashierLedger, describeCashierEvent, formatAmount, type CashierAction, type CashierState } from '@/lib/cashier'
+import { appendCashierEvent, cashierLedger, createCashierNameMap, describeCashierEvent, formatAmount, type CashierAction, type CashierState } from '@/lib/cashier'
 import CashierEntry, { type EntryMode } from './CashierEntry'
 
 export default function CashierBoard({ sessionId, initialState }: { sessionId: string; initialState: CashierState }) {
@@ -14,9 +14,17 @@ export default function CashierBoard({ sessionId, initialState }: { sessionId: s
   const [failed, setFailed] = useState(false)
   const lock = useRef(false)
   const entryRef = useRef<HTMLDivElement>(null)
-  const ledger = cashierLedger(state)
-  const active = ledger.players.filter(player => player.status === 'playing')
-  const archived = ledger.players.filter(player => player.status !== 'playing')
+  const { ledger, active, archived, nameMap, reversedEvents, hasUndoable } = useMemo(() => {
+    const computedLedger = cashierLedger(state)
+    return {
+      ledger: computedLedger,
+      active: computedLedger.players.filter(player => player.status === 'playing'),
+      archived: computedLedger.players.filter(player => player.status !== 'playing'),
+      nameMap: createCashierNameMap(state),
+      reversedEvents: [...state.events].reverse(),
+      hasUndoable: state.events.some(event => !event.undoneAt),
+    }
+  }, [state])
   const money = (amount: number) => `${formatAmount(amount)} ${state.unit}`
   const button = 'rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs font-bold hover:border-[var(--accent)] disabled:opacity-40'
 
@@ -72,7 +80,7 @@ export default function CashierBoard({ sessionId, initialState }: { sessionId: s
     <div className="flex flex-wrap gap-2 items-center">
       <button disabled={busy} className="rounded-xl bg-[var(--accent)] px-4 py-3 font-bold text-white disabled:opacity-40" onClick={() => open('add')}>+ Add player</button>
       <button disabled={busy} className={button} onClick={() => open('transfer')}>Transfer buy-ins</button>
-      <button disabled={busy || !state.events.some(event => !event.undoneAt)} className={button} onClick={() => { setEntry(null); void save({ type: 'undo' }) }}>Undo last transaction</button>
+      <button disabled={busy || !hasUndoable} className={button} onClick={() => { setEntry(null); void save({ type: 'undo' }) }}>Undo last transaction</button>
       <button className={button} onClick={exportCsv}>Export summary</button>
     </div>
     <div role={failed ? 'alert' : 'status'} className={`min-h-8 mt-3 text-sm ${failed ? 'text-[var(--red)]' : 'text-green-700'}`}>{busy ? 'Saving…' : message}</div>
@@ -90,7 +98,7 @@ export default function CashierBoard({ sessionId, initialState }: { sessionId: s
     {ledger.bankBuyIn > 0 && <p className="mt-3 rounded-xl bg-[var(--surface2)] p-4 text-sm"><strong>{money(ledger.bankBuyIn)}</strong> in unassigned bank buy-ins. Use Transfer buy-ins to assign these to a player.</p>}
     {archived.length > 0 && <section className="mt-8"><h2 className="text-xl font-bold mb-4">Settled & removed</h2><div className="overflow-x-auto rounded-2xl border border-[var(--border)] bg-white"><table className="w-full text-sm min-w-[480px]"><thead className="bg-[var(--surface2)] text-left"><tr>{['Player', 'Status', 'Buy-ins', 'Cash-out', 'Profit / loss'].map(label => <th key={label} className="p-3 font-semibold">{label}</th>)}</tr></thead><tbody>{archived.map(player => <tr key={player.id} className="border-t border-[var(--border)]"><td className="p-3 font-bold">{player.name}</td><td className="p-3">{player.status}</td><td className="p-3 tabular-nums">{money(player.buyIn)}</td><td className="p-3 tabular-nums">{player.status === 'settled' ? money(player.cashOut) : '—'}</td><td className={`p-3 tabular-nums ${player.cashOut >= player.buyIn ? 'text-green-700' : 'text-[var(--red)]'}`}>{player.status === 'settled' ? money(player.cashOut - player.buyIn) : 'Transferred'}</td></tr>)}</tbody></table></div></section>}
     <section className="mt-10"><h2 className="text-xl font-bold mb-4">Transaction history</h2><ol className="rounded-2xl border border-[var(--border)] bg-white divide-y divide-[var(--border)]">
-      {[...state.events].reverse().map(event => <li key={event.id} className={`px-5 py-4 ${event.undoneAt ? 'opacity-50' : ''}`}><div className="flex flex-wrap justify-between gap-2"><p className={`text-sm font-semibold ${event.undoneAt ? 'line-through' : ''}`}>{describeCashierEvent(event, state)}</p><span className="text-xs text-[var(--muted)]">{event.undoneAt ? 'Undone' : `${event.at.slice(0, 16).replace('T', ' ')} UTC`}</span></div>{event.note && <p className="text-xs text-[var(--muted)] mt-1">{event.note}</p>}</li>)}
+      {reversedEvents.map(event => <li key={event.id} className={`px-5 py-4 ${event.undoneAt ? 'opacity-50' : ''}`}><div className="flex flex-wrap justify-between gap-2"><p className={`text-sm font-semibold ${event.undoneAt ? 'line-through' : ''}`}>{describeCashierEvent(event, state, nameMap)}</p><span className="text-xs text-[var(--muted)]">{event.undoneAt ? 'Undone' : `${event.at.slice(0, 16).replace('T', ' ')} UTC`}</span></div>{event.note && <p className="text-xs text-[var(--muted)] mt-1">{event.note}</p>}</li>)}
       <li className="px-5 py-4 text-sm text-[var(--muted)]">Table opened · {state.initialPlayers.length} players × {money(state.defaultBuyIn)} = {money(state.initialPlayers.length * state.defaultBuyIn)}</li>
     </ol></section>
   </main>

@@ -37,19 +37,47 @@ export default function LobbyLive({
 
   // Poll for live updates: new players, ready toggles, and the host starting the game.
   useEffect(() => {
-    const interval = setInterval(async () => {
+    let active = true
+    let inFlight = false
+    let controller: AbortController | null = null
+    let lastPayload: string | null = null
+
+    const poll = async () => {
+      if (!active || inFlight || document.visibilityState === 'hidden') return
+      inFlight = true
+      controller = new AbortController()
       try {
-        const res = await fetch(`/api/room/${sessionId}/status`, { cache: 'no-store' })
-        if (!res.ok) return
-        const data = await res.json()
+        const res = await fetch(`/api/room/${sessionId}/status`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        })
+        if (!res.ok || !active) return
+        const text = await res.text()
+        if (!active || !text || text === lastPayload) return
+        lastPayload = text
+        const data = JSON.parse(text)
         if (!data) return
         setStatus(data.status)
         setPlayers(data.players)
       } catch {
-        // transient network error — next poll will retry
+        // transient network error or abort — next poll will retry
+      } finally {
+        inFlight = false
       }
-    }, POLL_MS)
-    return () => clearInterval(interval)
+    }
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') void poll()
+    }
+
+    const interval = setInterval(poll, POLL_MS)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      active = false
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      controller?.abort()
+    }
   }, [sessionId])
 
   // Once the host starts the game, everyone watching this lobby jumps to the board.

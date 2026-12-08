@@ -12,7 +12,17 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
 
   const session = await prisma.gameSession.findUnique({
     where: { id: params.id },
-    include: { players: { include: { scores: true }, orderBy: { joinedAt: 'asc' } } },
+    select: {
+      boardState: true,
+      players: {
+        orderBy: { joinedAt: 'asc' },
+        select: {
+          id: true,
+          guestName: true,
+          scores: { select: { points: true, round: true, notes: true } },
+        },
+      },
+    },
   })
 
   if (!session) {
@@ -22,11 +32,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   return NextResponse.json(
     {
       boardState: session.boardState,
-      players: session.players.map(p => ({
-        id: p.id,
-        guestName: p.guestName,
-        scores: p.scores.map(s => ({ points: s.points, round: s.round, notes: s.notes })),
-      })),
+      players: session.players,
     },
     { headers: { 'Cache-Control': 'no-store' } }
   )

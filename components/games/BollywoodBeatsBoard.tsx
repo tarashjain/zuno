@@ -1,7 +1,8 @@
 'use client'
-import { useState, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getAllBollywoodSongs } from '@/app/actions/bollywood-beats'
 import { getSpinRotation, SPIN_DURATION_MS } from '@/lib/bollywood-beats'
+import { shuffle } from '@/lib/shuffle'
 import BollywoodBeatsWheel from './BollywoodBeatsWheel'
 
 type Song = { id: number; title: string; movie: string; era: string }
@@ -17,15 +18,6 @@ const ERA_META: Record<string, { label: string; color: string; light: string }> 
   '2010s':     { label: '2010–Now',  color: '#3d735b', light: '#91bca0' },
 }
 const TIMER_SECS = 60
-
-function shuffle<T>(arr: T[]): T[] {
-  const a = [...arr]
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]]
-  }
-  return a
-}
 
 export default function BollywoodBeatsBoard({ players: roomPlayers = [] }: { players?: Player[] }) {
   // Setup
@@ -67,14 +59,15 @@ export default function BollywoodBeatsBoard({ players: roomPlayers = [] }: { pla
     pendingLanding.current = null
   }, [])
 
-  function finishSpin() {
+  const finishSpin = useCallback(() => {
     const land = pendingLanding.current
     pendingLanding.current = null
     if (spinTimeout.current !== null) clearTimeout(spinTimeout.current)
     spinTimeout.current = null
     land?.()
-  }
+  }, [])
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const songsCacheRef = useRef<Song[] | null>(null)
   const poolRef = useRef<Record<string, Song[]>>({})
 
   // Keep ref in sync so setTimeout callbacks see fresh pool
@@ -89,7 +82,8 @@ export default function BollywoodBeatsBoard({ players: roomPlayers = [] }: { pla
   const teamName = currentTeam === 'A' ? teamAName : teamBName
 
   async function startGame() {
-    const all = await getAllBollywoodSongs()
+    const all = songsCacheRef.current ?? await getAllBollywoodSongs()
+    songsCacheRef.current = all
     const grouped: Record<string, Song[]> = {}
     for (const era of ERA_ORDER) {
       grouped[era] = shuffle(all.filter(s => s.era === era))
@@ -152,16 +146,27 @@ export default function BollywoodBeatsBoard({ players: roomPlayers = [] }: { pla
     if (phase !== 'acting') return
     setTimeLeft(TIMER_SECS)
     timerRef.current = setInterval(() => {
-      setTimeLeft(t => {
-        if (t <= 1) { clearInterval(timerRef.current!); handleResult(false); return 0 }
-        return t - 1
-      })
+      setTimeLeft(t => (t <= 1 ? 0 : t - 1))
     }, 1000)
-    return () => clearInterval(timerRef.current!)
-  }, [phase]) // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      if (timerRef.current !== null) {
+        clearInterval(timerRef.current)
+        timerRef.current = null
+      }
+    }
+  }, [phase])
+
+  useEffect(() => {
+    if (phase === 'acting' && timeLeft === 0) {
+      handleResult(false)
+    }
+  }, [phase, timeLeft]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function handleResult(got: boolean) {
-    clearInterval(timerRef.current!)
+    if (timerRef.current !== null) {
+      clearInterval(timerRef.current)
+      timerRef.current = null
+    }
     setGotIt(got)
     if (got) currentTeam === 'A' ? setTeamACards(c => c + 1) : setTeamBCards(c => c + 1)
     if (currentTeam === 'A') { setActorIdxA(i => i + 1); setRoundsA(r => r + 1) }
@@ -189,7 +194,7 @@ export default function BollywoodBeatsBoard({ players: roomPlayers = [] }: { pla
       setAssignments(prev => ({ ...prev, [id]: prev[id] === 'A' ? 'B' : prev[id] === 'B' ? null : 'A' }))
 
     const randomize = () => {
-      const ids = roomPlayers.map(p => p.id).sort(() => Math.random() - 0.5)
+      const ids = shuffle(roomPlayers.map(p => p.id))
       const next: Record<number, Team | null> = {}
       ids.forEach((id, i) => { next[id] = i < Math.ceil(ids.length / 2) ? 'A' : 'B' })
       setAssignments(next)

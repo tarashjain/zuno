@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { submitJudgementBid, submitJudgementWon, completeJudgementRound, type JudgementPublic } from '@/app/actions/judgement'
 import { useLiveBoard } from '@/components/room/useLiveBoard'
 
@@ -8,8 +8,24 @@ type Session = { id: string; mode: string }
 
 const DEFAULT_STATE: JudgementPublic = { kind: 'judgement', round: 1, roundKey: 'initial', bids: {}, won: {} }
 
-export default function JudgementBoard({ session, players: initialPlayers, isHost, myPlayerId }: { session: Session; players: Player[]; isHost: boolean; myPlayerId: number | null }) {
-  const { boardState, replaceBoardState, players } = useLiveBoard<JudgementPublic, Player>(session.id, DEFAULT_STATE, initialPlayers)
+export default function JudgementBoard({
+  session,
+  players: initialPlayers,
+  isHost,
+  myPlayerId,
+  initialBoardState,
+}: {
+  session: Session
+  players: Player[]
+  isHost: boolean
+  myPlayerId: number | null
+  initialBoardState?: JudgementPublic | null
+}) {
+  const { boardState, replaceBoardState, players } = useLiveBoard<JudgementPublic, Player>(
+    session.id,
+    initialBoardState?.kind === 'judgement' ? initialBoardState : DEFAULT_STATE,
+    initialPlayers
+  )
   const [myBidInput, setMyBidInput] = useState('')
   const [localBids, setLocalBids] = useState<Record<number, string>>({})
   const [wonInputs, setWonInputs] = useState<Record<number, string>>({})
@@ -17,7 +33,17 @@ export default function JudgementBoard({ session, players: initialPlayers, isHos
   const [error, setError] = useState<string | null>(null)
 
   const isLocal = session.mode === 'local'
-  const total = (p: Player) => p.scores.reduce((s, x) => s + x.points, 0)
+  const { totals, sortedPlayers } = useMemo(() => {
+    const map = new Map<number, number>()
+    for (const p of players) {
+      map.set(p.id, p.scores.reduce((s, x) => s + x.points, 0))
+    }
+    return {
+      totals: map,
+      sortedPlayers: [...players].sort((a, b) => (map.get(b.id) ?? 0) - (map.get(a.id) ?? 0)),
+    }
+  }, [players])
+  const total = (p: Player) => totals.get(p.id) ?? 0
 
   useEffect(() => {
     setMyBidInput('')
@@ -56,17 +82,13 @@ export default function JudgementBoard({ session, players: initialPlayers, isHos
     setSaving(true)
     setError(null)
     try {
-      // Local mode: push every table entry through the same actions the host is trusted to
-      // call on behalf of anyone, then close out the round.
-      if (isLocal) {
-        for (const p of players) {
-          const bid = parseInt(localBids[p.id]) || 0
-          const won = parseInt(wonInputs[p.id]) || 0
-          await submitJudgementBid(session.id, p.id, bid)
-          await submitJudgementWon(session.id, p.id, won)
-        }
-      }
-      const next = await completeJudgementRound(session.id)
+      const localRound = isLocal
+        ? {
+            bids: Object.fromEntries(players.map(p => [String(p.id), parseInt(localBids[p.id]) || 0])),
+            won: Object.fromEntries(players.map(p => [String(p.id), parseInt(wonInputs[p.id]) || 0])),
+          }
+        : undefined
+      const next = await completeJudgementRound(session.id, localRound)
       replaceBoardState(next)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not complete the round')
@@ -79,7 +101,7 @@ export default function JudgementBoard({ session, players: initialPlayers, isHos
     <div>
       {/* Scoreboard */}
       <div className="flex gap-3 flex-wrap mb-6">
-        {[...players].sort((a, b) => total(b) - total(a)).map((p, i) => (
+        {sortedPlayers.map((p, i) => (
           <div key={p.id} className="bg-white border-2 border-[var(--border)] rounded-xl px-4 py-3 min-w-[90px] text-center">
             {i === 0 && <div className="text-xs font-bold text-[var(--accent)] mb-1">👑 LEAD</div>}
             <div className="text-xs font-bold text-[var(--muted)] uppercase tracking-wide mb-1">{p.guestName}</div>

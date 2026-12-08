@@ -30,7 +30,15 @@ function defaultState(activePlayerIds: number[], eliminated: number[]): HundredP
 }
 
 async function getOrInitState(sessionId: string) {
-  const session = await prisma.gameSession.findUnique({ where: { id: sessionId }, include: { game: true, players: { include: { scores: true } } } })
+  const session = await prisma.gameSession.findUnique({
+    where: { id: sessionId },
+    select: {
+      status: true,
+      boardState: true,
+      game: { select: { slug: true } },
+      players: { select: { id: true, scores: { select: { points: true } } } },
+    },
+  })
   if (!session) throw new Error('Session not found')
   if (session.game.slug !== '100-points' || session.status !== 'active') throw new Error('No active 100 Points game in this room.')
   const existing = session.boardState as HundredPointsPublic | null
@@ -63,40 +71,60 @@ export async function submitHundredPointsEntry(sessionId: string, playerId: numb
   return nextState
 }
 
-export async function completeHundredPointsRound(sessionId: string) {
-  await requireRoomHost(sessionId)
-  const { state } = await getOrInitState(sessionId)
+export async function completeHundredPointsRound(
+  sessionId: string,
+  localEntries?: Record<string, number>
+) {
+  const { room } = await requireRoomHost(sessionId)
+  const { session, state } = await getOrInitState(sessionId)
   if (state.winnerIds) throw new Error('The game is already over.')
 
+  const useLocal = localEntries !== undefined
+  if (useLocal && room.mode !== 'local') throw new Error('Batch round submission is only allowed in local mode.')
+
+  const entries = useLocal ? localEntries : state.entries
   const activeIds = Object.keys(state.entries).map(Number)
-  for (const id of activeIds) {
-    if (state.entries[String(id)] === null) throw new Error('Every remaining player needs to enter their points before completing the round.')
-  }
+  const scoreRows: Prisma.ScoreCreateManyInput[] = []
+  const roundPointsById = new Map<number, number>()
 
   for (const id of activeIds) {
-    const points = state.entries[String(id)] as number
-    await prisma.score.create({ data: { playerId: id, round: state.round, points, notes: `Round ${state.round}` } })
+    const points = entries[String(id)]
+    if (points === null || points === undefined || !Number.isInteger(points)) {
+      throw new Error('Every remaining player needs to enter their points before completing the round.')
+    }
+    roundPointsById.set(id, points)
+    scoreRows.push({ playerId: id, round: state.round, points, notes: `Round ${state.round}` })
   }
 
-  const updatedPlayers = await prisma.sessionPlayer.findMany({ where: { id: { in: activeIds } }, include: { scores: true } })
-  const newlyEliminated = updatedPlayers.filter(p => totalOf(p) >= ELIMINATION_THRESHOLD).map(p => p.id)
+  const activeSet = new Set(activeIds)
+  const totalsById = new Map<number, number>()
+  for (const player of session.players) {
+    if (!activeSet.has(player.id)) continue
+    totalsById.set(player.id, totalOf(player) + (roundPointsById.get(player.id) ?? 0))
+  }
+
+  const newlyEliminated = activeIds.filter(id => (totalsById.get(id) ?? 0) >= ELIMINATION_THRESHOLD)
+  const newlyEliminatedSet = new Set(newlyEliminated)
   const eliminated = [...state.eliminated, ...newlyEliminated]
-  const remaining = activeIds.filter(id => !newlyEliminated.includes(id))
+  const remaining = activeIds.filter(id => !newlyEliminatedSet.has(id))
 
   let winnerIds: number[] | null = null
   if (remaining.length === 1) {
     winnerIds = remaining
-  } else if (remaining.length === 0) {
+  } else if (remaining.length === 0 && activeIds.length > 0) {
     // Everyone still standing busted in the same round — the one(s) with the lowest total "lasted longest."
-    const minTotal = Math.min(...updatedPlayers.map(totalOf))
-    winnerIds = updatedPlayers.filter(p => totalOf(p) === minTotal).map(p => p.id)
+    const minTotal = Math.min(...activeIds.map(id => totalsById.get(id) ?? 0))
+    winnerIds = activeIds.filter(id => (totalsById.get(id) ?? 0) === minTotal)
   }
 
   const nextState: HundredPointsPublic = winnerIds
     ? { kind: 'hundred-points', round: state.round, roundKey: randomUUID(), entries: {}, eliminated, winnerIds }
     : { ...defaultState(remaining, eliminated), round: state.round + 1 }
 
-  await prisma.gameSession.update({ where: { id: sessionId }, data: { boardState: asInputJson(nextState) } })
+  await prisma.$transaction([
+    ...(scoreRows.length > 0 ? [prisma.score.createMany({ data: scoreRows })] : []),
+    prisma.gameSession.update({ where: { id: sessionId }, data: { boardState: asInputJson(nextState) } }),
+  ])
   revalidatePath(`/room/${sessionId}/play`)
   return nextState
 }

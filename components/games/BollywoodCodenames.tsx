@@ -41,14 +41,20 @@ export default function BollywoodCodenames({
   players: initialPlayers,
   isHost,
   myPlayerId,
+  initialBoardState = null,
 }: {
   session: Session
   players: Player[]
   isHost: boolean
   myPlayerId: number | null
+  initialBoardState?: BoardState
 }) {
   const isLocal = session.mode === 'local'
-  const { boardState, replaceBoardState, players } = useLiveBoard<BoardState, Player>(session.id, null, initialPlayers)
+  const { boardState, replaceBoardState, players } = useLiveBoard<BoardState, Player>(
+    session.id,
+    initialBoardState?.kind === 'codenames' ? initialBoardState : null,
+    initialPlayers
+  )
   const [spymasterGrid, setSpymasterGrid] = useState<Record<string, CardTeam> | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -182,8 +188,13 @@ export default function BollywoodCodenames({
   const grid = boardState?.grid ?? []
   const revealed = boardState?.revealed ?? {}
   const totals = boardState?.totals ?? { red: 0, blue: 0 }
-  const revealedCount = (team: PlayerTeam) => Object.values(revealed).filter(t => t === team).length
-  const remaining = { red: totals.red - revealedCount('red'), blue: totals.blue - revealedCount('blue') }
+  let redRevealed = 0
+  let blueRevealed = 0
+  for (const team of Object.values(revealed)) {
+    if (team === 'red') redRevealed++
+    else if (team === 'blue') blueRevealed++
+  }
+  const remaining = { red: totals.red - redRevealed, blue: totals.blue - blueRevealed }
   const turn = boardState?.turn ?? null
   const clue = boardState?.clue ?? null
 

@@ -15,9 +15,19 @@ export default async function History() {
   const gameSessions = await prisma.gameSession.findMany({
     where: { hostEmail: { equals: session.user.email, mode: 'insensitive' }, status: { in: ['active', 'completed'] } },
     orderBy: { createdAt: 'desc' },
-    include: {
-      game: true,
-      players: { include: { scores: true }, orderBy: { joinedAt: 'asc' } },
+    select: {
+      id: true,
+      status: true,
+      createdAt: true,
+      boardState: true,
+      game: { select: { name: true, slug: true } },
+      players: {
+        orderBy: { joinedAt: 'asc' },
+        select: {
+          guestName: true,
+          scores: { select: { points: true, notes: true } },
+        },
+      },
     },
   })
 

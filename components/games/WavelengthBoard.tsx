@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLiveBoard } from '@/components/room/useLiveBoard'
 import { startWavelengthRound, getWavelengthSecret, revealWavelengthRound, startTeamGuessing, setWavelengthPointer } from '@/app/actions/wavelength'
 
@@ -29,14 +29,31 @@ function clampedRange(center: number, radius: number) {
   return { left: `${lo}%`, width: `${Math.max(0, hi - lo)}%` }
 }
 
-export default function WavelengthBoard({ session, players: initialPlayers, isHost, myPlayerId }: { session: Session; players: Player[]; isHost: boolean; myPlayerId: number | null }) {
-  const { boardState, replaceBoardState, players } = useLiveBoard<PublicState, Player>(session.id, null, initialPlayers)
+export default function WavelengthBoard({
+  session,
+  players: initialPlayers,
+  isHost,
+  myPlayerId,
+  initialBoardState = null,
+}: {
+  session: Session
+  players: Player[]
+  isHost: boolean
+  myPlayerId: number | null
+  initialBoardState?: PublicState
+}) {
+  const hydratedState = initialBoardState?.kind === 'wavelength' ? initialBoardState : null
+  const { boardState, replaceBoardState, players } = useLiveBoard<PublicState, Player>(session.id, hydratedState, initialPlayers)
   const [secret, setSecret] = useState<{ target: number } | null>(null)
   const [clue, setClue] = useState('')
-  const [localPointer, setLocalPointer] = useState(50)
+  const [localPointer, setLocalPointer] = useState(hydratedState?.pointer ?? 50)
   const [peek, setPeek] = useState(false) // local mode: show/hide the secret target on the bar
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const draggingRef = useRef(false)
+  const pointerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingPointerRef = useRef<number | null>(null)
+  const pointerSeqRef = useRef(0)
 
   const isLocal = session.mode === 'local'
   const isPsychic = boardState?.psychicId === myPlayerId
@@ -44,16 +61,59 @@ export default function WavelengthBoard({ session, players: initialPlayers, isHo
   const psychicTeam = boardState?.teams ? boardState.teams[String(boardState.psychicId)] : null
   const canMovePointer = isLocal || (!!myPlayerId && !isPsychic && myTeam !== null && myTeam === psychicTeam)
 
+  useEffect(() => () => {
+    if (pointerTimerRef.current !== null) clearTimeout(pointerTimerRef.current)
+  }, [])
+
   // Reset all per-round local UI state whenever a new round starts.
   useEffect(() => {
+    if (pointerTimerRef.current !== null) {
+      clearTimeout(pointerTimerRef.current)
+      pointerTimerRef.current = null
+    }
+    pendingPointerRef.current = null
+    draggingRef.current = false
     setSecret(null)
     setClue('')
     setPeek(false)
   }, [boardState?.roundKey])
 
   useEffect(() => {
-    if (boardState?.pointer != null) setLocalPointer(boardState.pointer)
+    if (boardState?.pointer != null && !draggingRef.current && pendingPointerRef.current === null) {
+      setLocalPointer(boardState.pointer)
+    }
   }, [boardState?.pointer])
+
+  const commitPointer = useCallback(async (v: number) => {
+    if (pointerTimerRef.current !== null) {
+      clearTimeout(pointerTimerRef.current)
+      pointerTimerRef.current = null
+    }
+    pendingPointerRef.current = null
+    const seq = ++pointerSeqRef.current
+    try {
+      const next = await setWavelengthPointer(session.id, v)
+      if (seq === pointerSeqRef.current) replaceBoardState(next)
+    } catch (e) {
+      if (seq === pointerSeqRef.current) setError(e instanceof Error ? e.message : 'Could not move the pointer')
+    }
+  }, [replaceBoardState, session.id])
+
+  const schedulePointer = (v: number) => {
+    setLocalPointer(v)
+    pendingPointerRef.current = v
+    if (pointerTimerRef.current !== null) clearTimeout(pointerTimerRef.current)
+    pointerTimerRef.current = setTimeout(() => {
+      void commitPointer(v)
+    }, 200)
+  }
+
+  const flushPointer = () => {
+    draggingRef.current = false
+    if (pendingPointerRef.current !== null) {
+      void commitPointer(pendingPointerRef.current)
+    }
+  }
 
   const newRound = async () => {
     setLoading(true)
@@ -87,20 +147,13 @@ export default function WavelengthBoard({ session, players: initialPlayers, isHo
     } finally { setLoading(false) }
   }
 
-  const updatePointer = async (v: number) => {
-    setLocalPointer(v)
-    try {
-      const next = await setWavelengthPointer(session.id, v)
-      replaceBoardState(next)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not move the pointer')
-    }
-  }
-
   const revealResult = async () => {
     setLoading(true)
     setError(null)
     try {
+      if (pendingPointerRef.current !== null) {
+        await commitPointer(pendingPointerRef.current)
+      }
       const res = await revealWavelengthRound(session.id)
       replaceBoardState(res.state)
     } catch (e) {
@@ -230,7 +283,12 @@ export default function WavelengthBoard({ session, players: initialPlayers, isHo
               max={100}
               value={localPointer}
               disabled={!canMovePointer}
-              onChange={(e) => updatePointer(Number(e.target.value))}
+              onPointerDown={() => { draggingRef.current = true }}
+              onPointerUp={flushPointer}
+              onPointerCancel={flushPointer}
+              onKeyUp={flushPointer}
+              onBlur={flushPointer}
+              onChange={(e) => schedulePointer(Number(e.target.value))}
               className="w-full h-2 accent-red-500 disabled:opacity-40"
             />
             <div className="text-center mt-2 font-bold">Pointer: {localPointer}</div>

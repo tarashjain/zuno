@@ -70,7 +70,6 @@ export default function KidsGameDetails({ game, history }: { game: KidsGame; his
             <h2 className="text-2xl font-black mb-4">Recent Sessions</h2>
             <div className="space-y-3">
               {history.map(session => {
-                const winner = session.players.find(p => p.won)
                 const hasScores = session.players.some(p => p.finalScore > 0)
                 return (
                   <div key={session.id} className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4">

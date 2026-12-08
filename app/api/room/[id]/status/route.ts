@@ -5,24 +5,33 @@ import { roomHasExpired } from '@/lib/room-expiry'
 export const dynamic = 'force-dynamic'
 
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
-  let session = await prisma.gameSession.findUnique({
+  const session = await prisma.gameSession.findUnique({
     where: { id: params.id },
-    include: { game: true, players: { orderBy: { joinedAt: 'asc' } } },
+    select: {
+      status: true,
+      createdAt: true,
+      game: { select: { slug: true } },
+      players: {
+        orderBy: { joinedAt: 'asc' },
+        select: { id: true, guestName: true, ready: true },
+      },
+    },
   })
 
   if (!session) {
     return NextResponse.json(null, { status: 404 })
   }
 
-  if (roomHasExpired(session.game.slug, session.status, session.createdAt)) {
+  let status = session.status
+  if (roomHasExpired(session.game.slug, status, session.createdAt)) {
     await prisma.gameSession.update({ where: { id: params.id }, data: { status: 'completed' } })
-    session = { ...session, status: 'completed' }
+    status = 'completed'
   }
 
   return NextResponse.json(
     {
-      status: session.status,
-      players: session.players.map(p => ({ id: p.id, guestName: p.guestName, ready: p.ready })),
+      status,
+      players: session.players,
     },
     { headers: { 'Cache-Control': 'no-store' } }
   )

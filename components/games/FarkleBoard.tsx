@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { submitScore } from '@/app/actions/score'
 import { useLiveBoard } from '@/components/room/useLiveBoard'
 
@@ -85,28 +85,59 @@ function scoreDice(values: number[]): { score: number; valid: boolean; label: st
 }
 
 function hasAnyScore(values: number[]) {
-  if (values.includes(1) || values.includes(5)) return true
-  for (let face = 1; face <= 6; face++) {
-    if (values.filter(v => v === face).length >= 3) return true
+  const counts = Array(7).fill(0) as number[]
+  for (const v of values) {
+    if (v === 1 || v === 5) return true
+    if (++counts[v] >= 3) return true
   }
   return scoreDice(values).valid
 }
 
-export default function FarkleBoard({ session, players: initialPlayers }: { session: Session; players: Player[] }) {
+export default function FarkleBoard({
+  session,
+  players: initialPlayers,
+  initialBoardState,
+}: {
+  session: Session
+  players: Player[]
+  initialBoardState?: FarkleState | null
+}) {
+  const hydratedState: FarkleState = initialBoardState && typeof initialBoardState === 'object' && 'round' in initialBoardState && 'turns' in initialBoardState
+    ? initialBoardState
+    : DEFAULT_STATE
   const { boardState, setBoardState, players, setPlayers } = useLiveBoard<FarkleState, Player>(
     session.id,
-    DEFAULT_STATE,
+    hydratedState,
     initialPlayers
   )
   const [loading, setLoading] = useState<Record<number, boolean>>({})
   const [toast, setToast] = useState<string | null>(null)
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => () => {
+    if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current)
+  }, [])
 
   const showToast = (msg: string) => {
     setToast(msg)
-    setTimeout(() => setToast(null), 2000)
+    if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = setTimeout(() => {
+      toastTimerRef.current = null
+      setToast(null)
+    }, 2000)
   }
 
-  const total = (p: Player) => p.scores.reduce((s, x) => s + x.points, 0)
+  const { totals, sorted } = useMemo(() => {
+    const map = new Map<number, number>()
+    for (const p of players) {
+      map.set(p.id, p.scores.reduce((s, x) => s + x.points, 0))
+    }
+    return {
+      totals: map,
+      sorted: [...players].sort((a, b) => (map.get(b.id) ?? 0) - (map.get(a.id) ?? 0)),
+    }
+  }, [players])
+  const total = (p: Player) => totals.get(p.id) ?? 0
   const getTurn = (playerId: number) => boardState.turns[playerId] ?? emptyTurn()
 
   const updateTurn = (playerId: number, updater: (turn: TurnState) => TurnState) => {
@@ -170,25 +201,33 @@ export default function FarkleBoard({ session, players: initialPlayers }: { sess
     }
 
     setLoading(l => ({ ...l, [playerId]: true }))
-    await submitScore(session.id, playerId, turn.turnPoints, boardState.round, 'Banked Farkle turn')
-    setPlayers(players.map(p => p.id === playerId
-      ? { ...p, scores: [...p.scores, { points: turn.turnPoints, round: boardState.round, notes: 'Banked Farkle turn' }] } : p))
-    setBoardState({ ...boardState, turns: { ...boardState.turns, [playerId]: emptyTurn() } })
-    setLoading(l => ({ ...l, [playerId]: false }))
-    showToast(`+${turn.turnPoints} banked`)
+    try {
+      await submitScore(session.id, playerId, turn.turnPoints, boardState.round, 'Banked Farkle turn')
+      setPlayers(prev => prev.map(p => p.id === playerId
+        ? { ...p, scores: [...p.scores, { points: turn.turnPoints, round: boardState.round, notes: 'Banked Farkle turn' }] } : p))
+      setBoardState({ ...boardState, turns: { ...boardState.turns, [playerId]: emptyTurn() } })
+      showToast(`+${turn.turnPoints} banked`)
+    } catch {
+      showToast('Failed to save score — try again.')
+    } finally {
+      setLoading(l => ({ ...l, [playerId]: false }))
+    }
   }
 
   const farkle = async (playerId: number) => {
     setLoading(l => ({ ...l, [playerId]: true }))
-    await submitScore(session.id, playerId, 0, boardState.round, 'Farkled')
-    setPlayers(players.map(p => p.id === playerId
-      ? { ...p, scores: [...p.scores, { points: 0, round: boardState.round, notes: 'Farkled' }] } : p))
-    setBoardState({ ...boardState, turns: { ...boardState.turns, [playerId]: emptyTurn() } })
-    setLoading(l => ({ ...l, [playerId]: false }))
-    showToast('Farkle recorded')
+    try {
+      await submitScore(session.id, playerId, 0, boardState.round, 'Farkled')
+      setPlayers(prev => prev.map(p => p.id === playerId
+        ? { ...p, scores: [...p.scores, { points: 0, round: boardState.round, notes: 'Farkled' }] } : p))
+      setBoardState({ ...boardState, turns: { ...boardState.turns, [playerId]: emptyTurn() } })
+      showToast('Farkle recorded')
+    } catch {
+      showToast('Failed to record farkle — try again.')
+    } finally {
+      setLoading(l => ({ ...l, [playerId]: false }))
+    }
   }
-
-  const sorted = [...players].sort((a, b) => total(b) - total(a))
 
   return (
     <div>
@@ -295,11 +334,21 @@ export default function FarkleBoard({ session, players: initialPlayers }: { sess
                 </button>
               </div>
 
-              {p.scores.filter(s => s.round === boardState.round - 1).length > 0 && (
-                <div className="mt-3 text-xs text-[var(--muted)] font-semibold">
-                  Last round: {p.scores.filter(s => s.round === boardState.round - 1).reduce((s, x) => s + x.points, 0)} pts
-                </div>
-              )}
+              {(() => {
+                let lastRoundPoints = 0
+                let hasLastRound = false
+                for (const s of p.scores) {
+                  if (s.round === boardState.round - 1) {
+                    hasLastRound = true
+                    lastRoundPoints += s.points
+                  }
+                }
+                return hasLastRound ? (
+                  <div className="mt-3 text-xs text-[var(--muted)] font-semibold">
+                    Last round: {lastRoundPoints} pts
+                  </div>
+                ) : null
+              })()}
             </div>
           )
         })}
