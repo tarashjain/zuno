@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to **Zuno** are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
+Every release updates `version` in `package.json`, which is displayed automatically in the global page footer.
+
+## [0.2.0] - 2026-12-10
+
+### Added
+- **Global Version Footer & Changelog**: Added a site-wide footer (`components/ui/Footer.tsx`) showing the current app version (`vMAJOR.MINOR.PATCH` from `package.json` via `lib/version.ts`) and added `CHANGELOG.md` with an automated version-sync test.
+- **Mafia Stories & Game Master Narration**: Added 6 atmospheric Mafia story packs (*The Midnight Express*, *Haveli in the Monsoon*, *Grand Hotel Noir*, *Snowbound Chalet*, *Fog Over Pier 9*, and *The Royal Masquerade*) with opening stories, nightfall scripts, 6 unique per-kill narrations, Doctor-save narrations, exile scripts, finale endings, story picker, and collapsible Story Chronicle.
+- **User Display Names**: Added optional `User.displayName`, `/account` profile editor (`DisplayNameForm`), `/api/user/profile`, registration display-name input, lobby host badges, pre-filled share-code join names, and graceful `P2022` missing-column fallbacks.
+- **5 New Games**: Added **Taboo**, **Mafia**, and **Spyfall** (Word & Party) plus **Simon Says** and **20 Questions** (Kids n Play).
+- **Host End Game Flow**: Added host-only inline-confirmed **End Game** button on active rooms (`endGameSession`) with automatic live redirect to the Game Ended summary for connected guests.
+
+### Changed
+- **Unified Game UI/UX**: Introduced shared `GameUI`, `KidsLobby`, and `lib/game-catalog.ts`, upgraded the categorized homepage Game Hub, and aligned styling across all game boards.
+- **Multiplayer Sync Improvements**: Synced the Psychic's clue on `boardState` in Wavelength and migrated Bollywood Beats to full server-synced multiplayer (`app/actions/bollywood-beats.ts` + `useLiveBoard`).
+- **Performance & Query Optimization**: Added PostgreSQL indexes in `prisma/schema.prisma`, eliminated duplicate room fetches on `/room/[id]/play`, optimized live polling and room auth, and batched round score writes.
+
+### Security
+- Added memory-bounded rate limiting (`lib/rate-limit.ts`) on registration, credentials sign-in, room-code lookups, and profile updates.
+- Added HTTP security headers and disabled `X-Powered-By` in `next.config.js`.
+- Handled concurrent duplicate-email signups (`P2002` → `409`), mitigated login timing enumeration, enforced payload/note/player-count bounds, added atomic room expiry on live board polling, and made host email comparisons case-insensitive.
+
+## [0.1.0] - 2026-11-13
+
+### Added
+- Initial Zuno Party Game Hub release featuring **Imposter**, **Wavelength**, **Bollywood Codenames**, **5-Second Rule**, **Farkle**, **Judgement**, **100 Points**, **Score Keeper**, **Scrabble**, **Bollywood Beats**, **Kids n Play** (*Hue Perfect*, *Say the Color*, *Don't Say Yes or No*, *Wrong Answers Only*), **Cashier**, and **Tiny Decision**.
+- Signed, room-specific HTTP-only guest cookies, host-issued guest recovery links, lobby player removal, and failed-join transaction rollback.

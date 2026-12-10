@@ -148,6 +148,14 @@ npm run dev
 - Message format: `verb: short description` (e.g., `Fix Imposter word refresh`)
 - Include context in body if non-obvious
 
+### Versioning & Changelog (Required on Every Update)
+- Zuno uses Semantic Versioning (`MAJOR.MINOR.PATCH`, e.g. `0.2.0`) with `package.json` (`"version"`) as the single source of truth.
+- `lib/version.ts` reads `package.json` and `components/ui/Footer.tsx` renders `v<version>` at the bottom of every page via `app/layout.tsx`.
+- **On every update**:
+  1. Bump `"version"` in `package.json` (`PATCH` for bug fixes/small tweaks, `MINOR` for new features/games, `MAJOR` for breaking changes).
+  2. Add a matching `## [<version>] - YYYY-MM-DD` section at the top of `CHANGELOG.md` summarizing the changes (`Added`, `Changed`, `Fixed`, `Security`).
+- `tests/version.test.cjs` enforces that `package.json` has a valid `MAJOR.MINOR.PATCH` version and that `CHANGELOG.md` contains a matching release heading.
+
 ### Testing
 
 ```bash
@@ -179,4 +187,4 @@ Use the request and existing code to establish these points; ask only when infor
 4. Need to modify database schema?
 
 ---
-**Last updated**: 2026-11-13
+**Last updated**: 2026-12-10

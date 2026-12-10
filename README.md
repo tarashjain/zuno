@@ -170,7 +170,15 @@ npm run build
 ```
 
 The regression suite covers signed player tokens, guest recovery, room permissions,
-failed-join rollback, and Cashier ledger operations, including stale-write protection.
+failed-join rollback, Cashier ledger operations (including stale-write protection),
+rate limiting, display names, multiplayer game sync, and version/changelog consistency.
+
+### Versioning & Changelog
+
+- The current app version (`MAJOR.MINOR.PATCH`, e.g. `v0.2.0`) is displayed in the global footer at the bottom of every page (`components/ui/Footer.tsx`).
+- `package.json` (`"version"`) is the single source of truth (exported via `lib/version.ts`).
+- **On every update**, bump `"version"` in `package.json` (`PATCH` for fixes, `MINOR` for new features/games, `MAJOR` for breaking changes) and document the release in [CHANGELOG.md](./CHANGELOG.md).
+- `tests/version.test.cjs` verifies that `package.json` and `CHANGELOG.md` stay in sync.
 
 ### Database Migrations
 ```bash
@@ -211,9 +219,11 @@ npx prisma db push --skip-generate --force-reset
 1. Fork the repo
 2. Create a feature branch (`git checkout -b feature/game-name`)
 3. Make your changes
-4. Commit (`git commit -m "Add game-name"`)
-5. Push (`git push origin feature/game-name`)
-6. Open a Pull Request
+4. Bump `"version"` in `package.json` and add an entry to `CHANGELOG.md`
+5. Run `npm run test`, `npx tsc --noEmit`, and `npm run build`
+6. Commit (`git commit -m "Add game-name"`)
+7. Push (`git push origin feature/game-name`)
+8. Open a Pull Request
 
 ## 📝 License
 
