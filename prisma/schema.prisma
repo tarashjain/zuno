@@ -12,6 +12,7 @@ datasource db {
 model User {
   id           String   @id @default(uuid())
   email        String   @unique
+  displayName  String?
   passwordHash String
   createdAt    DateTime @default(now())
 }
@@ -55,6 +56,8 @@ model BollywoodSong {
   title String
   movie String
   era   String // "1950s-80s" | "1990s" | "2000s" | "2010s"
+
+  @@index([era])
 }
 
 model GameSession {
@@ -69,6 +72,9 @@ model GameSession {
   createdAt  DateTime        @default(now())
   game       Game            @relation(fields: [gameId], references: [id])
   players    SessionPlayer[]
+
+  @@index([hostEmail, status, createdAt])
+  @@index([gameId, hostEmail, status])
 }
 
 model SessionPlayer {
@@ -79,6 +85,8 @@ model SessionPlayer {
   joinedAt  DateTime    @default(now())
   session   GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   scores    Score[]
+
+  @@index([sessionId, joinedAt])
 }
 
 model Score {
@@ -88,5 +96,7 @@ model Score {
   points   Int
   notes    String?
   player   SessionPlayer @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@index([playerId])
 }
 

@@ -19,12 +19,15 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   })
 
   if (!session) {
-    return NextResponse.json(null, { status: 404 })
+    return NextResponse.json(null, { status: 404, headers: { 'Cache-Control': 'no-store' } })
   }
 
   let status = session.status
   if (roomHasExpired(session.game.slug, status, session.createdAt)) {
-    await prisma.gameSession.update({ where: { id: params.id }, data: { status: 'completed' } })
+    await prisma.gameSession.updateMany({
+      where: { id: params.id, status: { not: 'completed' } },
+      data: { status: 'completed' },
+    })
     status = 'completed'
   }
 

@@ -11,6 +11,7 @@ type WavelengthPublic = {
   spectrum: [string, string] // [left, right]
   psychicId: number
   phase: 'psychic-set' | 'team-guess' | 'revealed'
+  clue?: string | null
   pointer?: number | null
   target?: number | null // revealed only once phase is 'revealed'
   teams?: Record<string, 'A' | 'B'>
@@ -59,6 +60,7 @@ export async function startWavelengthRound(sessionId: string): Promise<Wavelengt
     // Local (pass-and-play) skips the separate "psychic sets clue" gate — one shared device,
     // so the psychic can just hide/peek the target and hand it over without a network round-trip.
     phase: isLocal ? 'team-guess' : 'psychic-set',
+    clue: null,
     pointer: isLocal ? 50 : null,
     teams,
   }
@@ -90,15 +92,20 @@ export async function getWavelengthSecret(sessionId: string, requestedPlayerId: 
   return { target: secretState.target }
 }
 
-export async function startTeamGuessing(sessionId: string) {
+export async function startTeamGuessing(sessionId: string, clue: string) {
   const actor = await requireRoomActor(sessionId)
+  if (actor.room.status !== 'active') throw new Error('The game is not active.')
+  const cleanedClue = typeof clue === 'string' ? clue.trim() : ''
+  if (!cleanedClue) throw new Error('Enter a clue before starting team guessing.')
+  if (cleanedClue.length > 80) throw new Error('Clue must be 80 characters or fewer.')
+
   const session = await prisma.gameSession.findUnique({ where: { id: sessionId }, select: { boardState: true } })
   const publicState = session?.boardState as WavelengthPublic | null
   if (!session || publicState?.kind !== 'wavelength') throw new Error('No Wavelength round is active.')
   if (publicState.psychicId !== actor.playerId && !actor.isHost) throw new Error('Only the Psychic can start team guessing.')
   if (publicState.phase !== 'psychic-set') throw new Error('Team guessing has already started.')
 
-  const nextState: WavelengthPublic = { ...publicState, phase: 'team-guess', pointer: 50 }
+  const nextState: WavelengthPublic = { ...publicState, phase: 'team-guess', clue: cleanedClue, pointer: 50 }
   await prisma.gameSession.update({ where: { id: sessionId }, data: { boardState: asInputJson(nextState) } })
   revalidatePath(`/room/${sessionId}/play`)
   return nextState

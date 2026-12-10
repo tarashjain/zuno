@@ -6,6 +6,10 @@ import { readPlayerToken } from '@/lib/player-token'
 
 export const playerCookieName = (sessionId: string) => `zuno_player_${sessionId}`
 
+function isSameEmail(a: string | null | undefined, b: string | null | undefined): boolean {
+  return !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
+}
+
 export type RoomSummary = {
   id: string
   hostEmail: string | null
@@ -30,7 +34,7 @@ export async function resolveRoomActor<TRoom extends Pick<RoomSummary, 'id' | 'h
       : Promise.resolve(null),
   ])
 
-  const isHost = !!authSession?.user?.email && authSession.user.email === room.hostEmail
+  const isHost = isSameEmail(authSession?.user?.email, room.hostEmail)
 
   return {
     room,
@@ -56,7 +60,7 @@ export async function getRoomActor(sessionId: string, options?: { includePlayer?
 
   if (!room) return { room: null, isHost: false, playerId: null, authorized: false }
 
-  const isHost = !!authSession?.user?.email && authSession.user.email === room.hostEmail
+  const isHost = isSameEmail(authSession?.user?.email, room.hostEmail)
   const player = parsedPlayerId !== null
     ? await prisma.sessionPlayer.findFirst({ where: { id: parsedPlayerId, sessionId }, select: { id: true } })
     : null

@@ -1,10 +1,13 @@
 import prisma from '@/lib/db'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
 import LobbyLive from '@/components/room/LobbyLive'
 import ShareCodeButtons from '@/components/room/ShareCodeButtons'
 import { resolveRoomActor } from '@/lib/room-auth'
 import { roomHasExpired } from '@/lib/room-expiry'
+import { hasCustomDisplayName } from '@/lib/display-name'
 
 export default async function GameRoom({ params }: { params: { id: string } }) {
   const session = await prisma.gameSession.findUnique({
@@ -33,7 +36,10 @@ export default async function GameRoom({ params }: { params: { id: string } }) {
 
   let status = session.status
   if (roomHasExpired(session.game.slug, status, session.createdAt)) {
-    await prisma.gameSession.update({ where: { id: params.id }, data: { status: 'completed' } })
+    await prisma.gameSession.updateMany({
+      where: { id: params.id, status: { not: 'completed' } },
+      data: { status: 'completed' },
+    })
     status = 'completed'
   }
 
@@ -97,6 +103,20 @@ export default async function GameRoom({ params }: { params: { id: string } }) {
   const isHost = actor.isHost
   const myPlayerId = actor.playerId
 
+  const [hostUser, viewerSession] = await Promise.all([
+    session.hostEmail
+      ? prisma.user.findUnique({
+          where: { email: session.hostEmail.trim().toLowerCase() },
+          select: { displayName: true },
+        })
+      : Promise.resolve(null),
+    !isLocal ? getServerSession(authOptions) : Promise.resolve(null),
+  ])
+  const hostDisplayName = hostUser?.displayName?.trim() || null
+  const defaultGuestName = !isLocal && hasCustomDisplayName(viewerSession?.user?.name, viewerSession?.user?.email)
+    ? viewerSession?.user?.name ?? undefined
+    : undefined
+
   return (
     <main className="max-w-2xl mx-auto p-6 md:p-10">
       {/* Header */}
@@ -105,6 +125,11 @@ export default async function GameRoom({ params }: { params: { id: string } }) {
           ZU<span className="text-[var(--accent)]">N</span>O
         </Link>
         <span className="text-[var(--muted)] font-semibold text-sm break-words">| {session.game.name}</span>
+        {hostDisplayName && (
+          <span className="ml-auto text-xs font-bold px-2.5 py-1 rounded-full bg-[var(--cream)] border border-[var(--border)] text-[var(--muted)]">
+            Hosted by <strong className="text-[var(--ink)]">{hostDisplayName}</strong>
+          </span>
+        )}
       </div>
 
       {/* Mode banner */}
@@ -132,7 +157,9 @@ export default async function GameRoom({ params }: { params: { id: string } }) {
 
       {!isHost && (
         <div className="bg-[var(--surface2)] border border-[var(--border)] rounded-xl p-3 mb-6 text-xs font-semibold text-[var(--muted)] text-center">
-          Only the host who created this room can start the game.
+          {hostDisplayName
+            ? `Only ${hostDisplayName} (the host) can start the game.`
+            : 'Only the host who created this room can start the game.'}
         </div>
       )}
 
@@ -143,6 +170,7 @@ export default async function GameRoom({ params }: { params: { id: string } }) {
         initialStatus={status}
         initialPlayers={session.players.map(p => ({ id: p.id, guestName: p.guestName, ready: p.ready }))}
         initialMyPlayerId={myPlayerId}
+        defaultGuestName={defaultGuestName}
       />
     </main>
   )

@@ -14,8 +14,10 @@ import BollywoodBeatsBoard from '@/components/games/BollywoodBeatsBoard'
 import TabooBoard from '@/components/games/TabooBoard'
 import MafiaBoard from '@/components/games/MafiaBoard'
 import SpyfallBoard from '@/components/games/SpyfallBoard'
-import { getRoomActor } from '@/lib/room-auth'
+import { resolveRoomActor } from '@/lib/room-auth'
+import { roomHasExpired } from '@/lib/room-expiry'
 import PlayerRecovery from '@/components/room/PlayerRecovery'
+import EndGameButton from '@/components/room/EndGameButton'
 import CashierBoard from '@/components/games/CashierBoard'
 import type { CashierState } from '@/lib/cashier'
 
@@ -36,48 +38,52 @@ const GameComponents: Record<string, React.ElementType> = {
 }
 
 export default async function PlayGame({ params }: { params: { id: string } }) {
-  const actor = await getRoomActor(params.id)
-  if (!actor.room) return notFound()
-  if (!actor.authorized) redirect(`/room/${params.id}`)
-  if (actor.room.status !== 'active') redirect(`/room/${params.id}`)
-
-  if (actor.room.game.slug === 'cashier') {
-    if (!actor.isHost || actor.room.mode !== 'local') return notFound()
-    const cashierSession = await prisma.gameSession.findUnique({
-      where: { id: params.id },
-      select: { id: true, boardState: true },
-    })
-    const state = cashierSession?.boardState as CashierState | null
-    if (!cashierSession || state?.kind !== 'cashier') return notFound()
-    return <CashierBoard key={cashierSession.id} sessionId={cashierSession.id} initialState={state} />
-  }
-
-  const [session, words] = await Promise.all([
-    prisma.gameSession.findUnique({
-      where: { id: params.id },
-      select: {
-        id: true,
-        mode: true,
-        status: true,
-        boardState: true,
-        game: { select: { name: true, slug: true } },
-        players: {
-          orderBy: { joinedAt: 'asc' },
-          select: {
-            id: true,
-            guestName: true,
-            scores: { select: { points: true, round: true, notes: true } },
-          },
+  const session = await prisma.gameSession.findUnique({
+    where: { id: params.id },
+    select: {
+      id: true,
+      mode: true,
+      status: true,
+      hostEmail: true,
+      createdAt: true,
+      boardState: true,
+      game: { select: { name: true, slug: true } },
+      players: {
+        orderBy: { joinedAt: 'asc' },
+        select: {
+          id: true,
+          guestName: true,
+          scores: { select: { points: true, round: true, notes: true } },
         },
       },
-    }),
-    actor.room.game.slug === '5-second-rule'
-      ? prisma.fiveSecondRuleCard.findMany({ select: { id: true, word: true } })
-      : Promise.resolve([]),
-  ])
+    },
+  })
 
   if (!session) return notFound()
-  if (session.status !== 'active') redirect(`/room/${params.id}`)
+
+  let status = session.status
+  if (roomHasExpired(session.game.slug, status, session.createdAt)) {
+    await prisma.gameSession.updateMany({
+      where: { id: params.id, status: { not: 'completed' } },
+      data: { status: 'completed' },
+    })
+    status = 'completed'
+  }
+
+  const actor = await resolveRoomActor({ ...session, status })
+  if (!actor.authorized) redirect(`/room/${params.id}`)
+  if (status !== 'active') redirect(`/room/${params.id}`)
+
+  if (session.game.slug === 'cashier') {
+    if (!actor.isHost || session.mode !== 'local') return notFound()
+    const state = session.boardState as CashierState | null
+    if (state?.kind !== 'cashier') return notFound()
+    return <CashierBoard key={session.id} sessionId={session.id} initialState={state} />
+  }
+
+  const words = session.game.slug === '5-second-rule'
+    ? await prisma.fiveSecondRuleCard.findMany({ select: { id: true, word: true } })
+    : []
 
   const ActiveGame = GameComponents[session.game.slug]
 
@@ -94,12 +100,15 @@ export default async function PlayGame({ params }: { params: { id: string } }) {
             {session.mode === 'local' ? 'Local' : 'Share Code'}
           </span>
         </div>
-        <Link
-          href={`/games/${session.game.slug}`}
-          className="text-xs font-bold uppercase tracking-widest text-[var(--muted)] hover:text-[var(--accent)] transition-colors"
-        >
-          ← Game Rules
-        </Link>
+        <div className="flex items-center gap-3">
+          {actor.isHost && <EndGameButton sessionId={session.id} />}
+          <Link
+            href={`/games/${session.game.slug}`}
+            className="text-xs font-bold uppercase tracking-widest text-[var(--muted)] hover:text-[var(--accent)] transition-colors"
+          >
+            ← Game Rules
+          </Link>
+        </div>
       </header>
 
       {actor.isHost && session.mode === 'individual' && (

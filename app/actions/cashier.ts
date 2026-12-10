@@ -15,7 +15,7 @@ export async function startCashier(input: { title: string; unit: string; default
   const state = createCashierState(input)
   const game = await prisma.game.upsert({ where: { slug: 'cashier' }, update: {}, create: { slug: 'cashier', name: 'Cashier' } })
   const room = await prisma.gameSession.create({ data: {
-    gameId: game.id, code: randomUUID(), mode: 'local', status: 'active', hostEmail: auth.user.email,
+    gameId: game.id, code: randomUUID(), mode: 'local', status: 'active', hostEmail: auth.user.email.trim().toLowerCase(),
     boardState: state as unknown as Prisma.InputJsonValue,
   } })
   revalidatePath('/games/cashier')

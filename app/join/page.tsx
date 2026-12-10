@@ -46,6 +46,11 @@ export default function JoinPage({
           Enter a room code first.
         </p>
       )}
+      {searchParams.error === 'ratelimit' && (
+        <p className="text-center text-sm font-bold text-[#dc2626] mt-4">
+          Too many room code attempts. Wait a minute and try again.
+        </p>
+      )}
 
       <p className="text-center text-xs text-[var(--muted)] mt-8">
         <Link href="/" className="text-[var(--accent)] font-bold hover:underline">

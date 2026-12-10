@@ -1,5 +1,6 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { setBoardState as persistBoardState } from '@/app/actions/board'
 
 /**
@@ -13,9 +14,11 @@ export function useLiveBoard<TState, TPlayer extends { id: number }>(
   initialPlayers: TPlayer[],
   pollMs = 2000
 ) {
+  const router = useRouter()
   const [boardState, setBoardStateRaw] = useState<TState>(initialBoardState)
   const [players, setPlayers] = useState<TPlayer[]>(initialPlayers)
   const lastPayloadRef = useRef<string | null>(null)
+  const redirectedRef = useRef(false)
 
   useEffect(() => {
     let active = true
@@ -37,6 +40,11 @@ export function useLiveBoard<TState, TPlayer extends { id: number }>(
         lastPayloadRef.current = text
         const data = JSON.parse(text)
         if (!data) return
+        if (data.status === 'completed' && !redirectedRef.current) {
+          redirectedRef.current = true
+          router.replace(`/room/${sessionId}`)
+          return
+        }
         setBoardStateRaw((prev: TState) => (data.boardState ?? prev) as TState)
         setPlayers(data.players)
       } catch {
@@ -58,7 +66,7 @@ export function useLiveBoard<TState, TPlayer extends { id: number }>(
       document.removeEventListener('visibilitychange', onVisibilityChange)
       controller?.abort()
     }
-  }, [sessionId, pollMs])
+  }, [sessionId, pollMs, router])
 
   const replaceBoardState = useCallback((next: TState | ((prev: TState) => TState)) => {
     lastPayloadRef.current = null

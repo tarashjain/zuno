@@ -15,6 +15,7 @@ export default function LobbyLive({
   initialStatus,
   initialPlayers,
   initialMyPlayerId,
+  defaultGuestName,
 }: {
   sessionId: string
   mode: string
@@ -22,18 +23,18 @@ export default function LobbyLive({
   initialStatus: string
   initialPlayers: PlayerDTO[]
   initialMyPlayerId: number | null
+  defaultGuestName?: string
 }) {
   const router = useRouter()
   const [status, setStatus] = useState(initialStatus)
   const [players, setPlayers] = useState(initialPlayers)
   const [myPlayerId, setMyPlayerId] = useState(initialMyPlayerId)
-  const [guestName, setGuestName] = useState('')
+  const isLocal = mode === 'local'
+  const [guestName, setGuestName] = useState(isLocal ? '' : (defaultGuestName ?? ''))
   const [joinError, setJoinError] = useState<string | null>(null)
   const [startError, setStartError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
   const redirected = useRef(false)
-
-  const isLocal = mode === 'local'
 
   // Poll for live updates: new players, ready toggles, and the host starting the game.
   useEffect(() => {

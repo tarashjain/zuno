@@ -2,16 +2,20 @@ import Link from 'next/link'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { GAME_CATEGORIES, QUICK_TOOLS } from '@/lib/game-catalog'
+import { hasCustomDisplayName } from '@/lib/display-name'
 
 export default async function Home() {
   const session = await getServerSession(authOptions)
+  const greetingName = hasCustomDisplayName(session?.user?.name, session?.user?.email)
+    ? session?.user?.name
+    : null
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-10 md:py-16">
       {/* Hero */}
       <div className="mb-14 text-center">
         <div className="inline-flex items-center gap-2 bg-[var(--cream)] border border-[var(--border)] rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-[var(--muted)] mb-5">
-          🎮 Party Game Hub
+          {greetingName ? `👋 Welcome back, ${greetingName}` : '🎮 Party Game Hub'}
         </div>
         <h1 className="text-5xl md:text-7xl font-black tracking-tighter leading-none mb-4">
           ZU<span className="text-[var(--accent)]">N</span>O

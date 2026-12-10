@@ -5,8 +5,24 @@ import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { playerCookieName, requireRoomActor } from '@/lib/room-auth'
+import { playerCookieName, requireRoomActor, requireRoomHost } from '@/lib/room-auth'
 import { createPlayerTokenSigner, readPlayerToken, PLAYER_TOKEN_MAX_AGE } from '@/lib/player-token'
+
+const MAX_NOTE_LENGTH = 200
+const MAX_ROUND_ENTRIES = 100
+const MAX_ROOM_PLAYERS = 30
+
+function isSameEmail(a: string | null | undefined, b: string | null | undefined): boolean {
+  return !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
+}
+
+function normalizeNotes(notes?: string): string | undefined {
+  if (notes === undefined) return undefined
+  if (typeof notes !== 'string') throw new Error('Notes must be text.')
+  const trimmed = notes.trim()
+  if (trimmed.length > MAX_NOTE_LENGTH) throw new Error(`Notes must be ${MAX_NOTE_LENGTH} characters or fewer.`)
+  return trimmed || undefined
+}
 
 export async function submitScore(
   sessionId: string,
@@ -22,11 +38,12 @@ export async function submitScore(
   }
   if (!Number.isInteger(points) || points < -2_147_483_648 || points > 2_147_483_647) throw new Error('Score must be a valid whole number.')
   if (!Number.isInteger(round) || round < 1 || round > 2_147_483_647) throw new Error('Round must be a positive whole number.')
+  const cleanNotes = normalizeNotes(notes)
 
   const player = await prisma.sessionPlayer.findFirst({ where: { id: playerId, sessionId }, select: { id: true } })
   if (!player) throw new Error('Player does not belong to this room.')
 
-  await prisma.score.create({ data: { playerId, points, round, notes } })
+  await prisma.score.create({ data: { playerId, points, round, notes: cleanNotes } })
   revalidatePath(`/room/${sessionId}/play`)
 }
 
@@ -40,14 +57,21 @@ export async function submitRoundScores(
   if (room.game.slug !== 'score-keeper') throw new Error('Use this game’s scoring action.')
   if (!Number.isInteger(round) || round < 1 || round > 2_147_483_647) throw new Error('Round must be a positive whole number.')
   if (!Array.isArray(entries) || entries.length === 0) throw new Error('Enter at least one score.')
+  if (entries.length > MAX_ROUND_ENTRIES) throw new Error('Too many score entries in one round.')
 
-  for (const entry of entries) {
+  const seenPlayerIds = new Set<number>()
+  const normalizedEntries = entries.map(entry => {
     if (!Number.isInteger(entry.points) || entry.points < -2_147_483_648 || entry.points > 2_147_483_647) {
       throw new Error('Score must be a valid whole number.')
     }
-  }
+    if (seenPlayerIds.has(entry.playerId)) {
+      throw new Error('Duplicate player score in round.')
+    }
+    seenPlayerIds.add(entry.playerId)
+    return { playerId: entry.playerId, points: entry.points, notes: normalizeNotes(entry.notes) }
+  })
 
-  const playerIds = Array.from(new Set(entries.map(e => e.playerId)))
+  const playerIds = Array.from(seenPlayerIds)
   const validPlayers = await prisma.sessionPlayer.findMany({
     where: { sessionId, id: { in: playerIds } },
     select: { id: true },
@@ -55,7 +79,7 @@ export async function submitRoundScores(
   if (validPlayers.length !== playerIds.length) throw new Error('Player does not belong to this room.')
 
   await prisma.score.createMany({
-    data: entries.map(e => ({ playerId: e.playerId, points: e.points, round, notes: e.notes })),
+    data: normalizedEntries.map(e => ({ playerId: e.playerId, points: e.points, round, notes: e.notes })),
   })
   revalidatePath(`/room/${sessionId}/play`)
 }
@@ -70,14 +94,17 @@ export async function joinSession(
 
   const room = await prisma.gameSession.findUnique({
     where: { id: sessionId },
-    select: { status: true, mode: true, hostEmail: true },
+    select: { status: true, mode: true, hostEmail: true, _count: { select: { players: true } } },
   })
   if (!room) return { ok: false, reason: 'Room not found.' }
   if (room.status !== 'lobby') return { ok: false, reason: 'This game has already started.' }
+  if ((room._count?.players ?? 0) >= MAX_ROOM_PLAYERS) {
+    return { ok: false, reason: `This room already has the maximum of ${MAX_ROOM_PLAYERS} players.` }
+  }
 
   if (room.mode === 'local') {
     const authSession = await getServerSession(authOptions)
-    if (!authSession?.user?.email || authSession.user.email !== room.hostEmail) {
+    if (!isSameEmail(authSession?.user?.email, room.hostEmail)) {
       return { ok: false, reason: 'Only the host can add players to a local game.' }
     }
   } else {
@@ -145,7 +172,7 @@ export async function removePlayer(
     prisma.gameSession.findUnique({ where: { id: sessionId }, select: { status: true, hostEmail: true } }),
   ])
   if (!room) return { ok: false, reason: 'Room not found.' }
-  if (!authSession?.user?.email || authSession.user.email !== room.hostEmail) {
+  if (!isSameEmail(authSession?.user?.email, room.hostEmail)) {
     return { ok: false, reason: 'Only the host can remove players.' }
   }
   if (room.status !== 'lobby') return { ok: false, reason: 'The game has already started.' }
@@ -171,7 +198,7 @@ export async function startSession(sessionId: string): Promise<{ ok: boolean; re
 
   if (!gameSession) return { ok: false, reason: 'Room not found.' }
 
-  if (!authSession?.user?.email || authSession.user.email !== gameSession.hostEmail) {
+  if (!isSameEmail(authSession?.user?.email, gameSession.hostEmail)) {
     return { ok: false, reason: 'Only the host can start the game.' }
   }
 
@@ -189,4 +216,20 @@ export async function startSession(sessionId: string): Promise<{ ok: boolean; re
   if (!started.count) return { ok: false, reason: 'This game has already started or ended.' }
   revalidatePath(`/room/${sessionId}`)
   redirect(`/room/${sessionId}/play`)
+}
+
+export async function endGameSession(sessionId: string): Promise<{ ok: boolean; reason?: string }> {
+  const { room } = await requireRoomHost(sessionId)
+  if (room.status !== 'active') return { ok: false, reason: 'This game is not active.' }
+
+  const ended = await prisma.gameSession.updateMany({
+    where: { id: sessionId, status: 'active' },
+    data: { status: 'completed' },
+  })
+  if (!ended.count) return { ok: false, reason: 'This game has already ended.' }
+
+  revalidatePath(`/room/${sessionId}`)
+  revalidatePath(`/room/${sessionId}/play`)
+  revalidatePath('/history')
+  return { ok: true }
 }

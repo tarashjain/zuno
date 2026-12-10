@@ -4,6 +4,7 @@ import { useSession, signOut } from 'next-auth/react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { NAVBAR_CATEGORIES, type GameCategory } from '@/lib/game-catalog'
+import { hasCustomDisplayName } from '@/lib/display-name'
 
 function DropdownMenu({ category, pathname, onClose }: { category: GameCategory; pathname: string; onClose: () => void }) {
   return (
@@ -164,7 +165,16 @@ export default function Navbar() {
               >
                 My Games
               </Link>
-              <div className="flex items-center gap-2 bg-[var(--surface2)] border border-[var(--border)] rounded-xl px-3 py-1.5">
+              <Link
+                href="/account"
+                title="Edit display name"
+                aria-current={pathname === '/account' ? 'page' : undefined}
+                className={`flex items-center gap-2 rounded-xl px-3 py-1.5 border transition-colors ${
+                  pathname === '/account'
+                    ? 'bg-[var(--cream)] border-[var(--accent)] text-[var(--accent)]'
+                    : 'bg-[var(--surface2)] border-[var(--border)] hover:border-[var(--accent)]'
+                }`}
+              >
                 {session?.user?.image ? (
                   <img src={session.user.image} alt="" className="w-6 h-6 rounded-full" />
                 ) : (
@@ -175,7 +185,7 @@ export default function Navbar() {
                 <span className="text-sm font-semibold max-w-[120px] truncate">
                   {session?.user?.name ?? session?.user?.email}
                 </span>
-              </div>
+              </Link>
               <button
                 onClick={() => signOut()}
                 className="text-sm font-semibold text-[var(--muted)] hover:text-[var(--red)] transition-colors px-2 py-1"
@@ -305,19 +315,27 @@ export default function Navbar() {
           {/* Auth section */}
           {session ? (
             <>
-              <div className="flex items-center gap-3 px-3 py-3 bg-[var(--surface2)] rounded-xl mb-2">
+              <Link
+                href="/account"
+                onClick={() => setMobileOpen(false)}
+                className="flex items-center gap-3 px-3 py-3 bg-[var(--surface2)] border border-[var(--border)] hover:border-[var(--accent)] rounded-xl mb-2 transition-colors"
+              >
                 {session?.user?.image ? (
                   <img src={session.user.image} alt="" className="w-9 h-9 rounded-full" />
                 ) : (
-                  <div className="w-9 h-9 rounded-full bg-[var(--accent)] flex items-center justify-center text-sm font-bold text-white">
-                    {session?.user?.name?.[0]?.toUpperCase() ?? '?'}
+                  <div className="w-9 h-9 rounded-full bg-[var(--accent)] flex items-center justify-center text-sm font-bold text-white shrink-0">
+                    {session?.user?.name?.[0]?.toUpperCase() ?? session?.user?.email?.[0]?.toUpperCase() ?? '?'}
                   </div>
                 )}
                 <div className="min-w-0 overflow-hidden">
-                  <div className="font-bold text-sm truncate">{session?.user?.name}</div>
-                  <div className="text-xs text-[var(--muted)] truncate">{session?.user?.email}</div>
+                  <div className="font-bold text-sm truncate">{session?.user?.name ?? session?.user?.email}</div>
+                  <div className="text-xs text-[var(--muted)] truncate">
+                    {hasCustomDisplayName(session?.user?.name, session?.user?.email)
+                      ? session?.user?.email
+                      : 'Tap to set a display name'}
+                  </div>
                 </div>
-              </div>
+              </Link>
               <Link
                 href="/history"
                 className="flex items-center gap-2 px-3 py-3 rounded-xl hover:bg-[var(--surface2)] font-semibold transition-colors"

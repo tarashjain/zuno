@@ -12,6 +12,7 @@ type PublicState = {
   spectrum: [string, string]
   psychicId: number
   phase: 'psychic-set' | 'team-guess' | 'revealed'
+  clue?: string | null
   pointer?: number | null
   target?: number | null
   teams?: Record<string, 'A' | 'B'>
@@ -141,7 +142,7 @@ export default function WavelengthBoard({
     setLoading(true)
     setError(null)
     try {
-      const state = await startTeamGuessing(session.id)
+      const state = await startTeamGuessing(session.id, clue)
       replaceBoardState(state)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not start guessing phase')
@@ -365,6 +366,13 @@ export default function WavelengthBoard({
           </GameCard>
         )}
 
+        {!isLocal && boardState.phase === 'team-guess' && boardState.clue && (
+          <GameCard className="text-center">
+            <p className="text-xs font-bold uppercase tracking-widest text-[var(--muted)] mb-1">Psychic&rsquo;s Clue</p>
+            <p className="text-3xl font-black text-[var(--accent)] break-words">&ldquo;{boardState.clue}&rdquo;</p>
+          </GameCard>
+        )}
+
         {!isLocal && boardState.phase === 'team-guess' && !isPsychic && canMovePointer && (
           <GameCard tone="cream">
             <div className="font-black mb-1">🎯 Team {myTeam}, it&rsquo;s your turn!</div>
@@ -372,10 +380,17 @@ export default function WavelengthBoard({
           </GameCard>
         )}
 
+        {!isLocal && boardState.phase === 'team-guess' && !isPsychic && !canMovePointer && (
+          <GameCard tone="cream">
+            <div className="font-black">👀 Team {psychicTeam ?? '—'} is discussing their guess…</div>
+            <div className="text-sm font-semibold text-[var(--muted)] mt-1">Watch the spectrum dial as they narrow it down.</div>
+          </GameCard>
+        )}
+
         {!isLocal && boardState.phase === 'team-guess' && isPsychic && (
           <GameCard tone="cream">
             <div className="font-black">👀 Waiting for your team&rsquo;s guess</div>
-            <div className="text-sm font-semibold text-[var(--muted)] mt-1">Your clue was: <strong className="text-[var(--ink)]">{clue || '(no clue set)'}</strong></div>
+            <div className="text-sm font-semibold text-[var(--muted)] mt-1">Keep a straight face while they debate!</div>
           </GameCard>
         )}
 
@@ -383,7 +398,12 @@ export default function WavelengthBoard({
         {boardState.phase === 'revealed' && (
           <GameCard tone="ink" className="text-center space-y-4">
             <div className="text-4xl">🎉</div>
-            <div className="text-2xl font-black">Round Complete</div>
+            <div>
+              <div className="text-2xl font-black">Round Complete</div>
+              {boardState.clue && (
+                <p className="text-sm font-semibold opacity-80 mt-1">Clue: &ldquo;{boardState.clue}&rdquo;</p>
+              )}
+            </div>
             {boardState.target !== null && boardState.target !== undefined && (
               <div className="grid grid-cols-3 gap-2 bg-white/10 rounded-xl p-3 text-xs font-bold">
                 <div><div className="opacity-65 uppercase">Target</div><div className="text-xl font-mono mt-0.5">{boardState.target}</div></div>

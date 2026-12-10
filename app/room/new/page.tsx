@@ -59,8 +59,9 @@ export default async function NewRoom({
       code,
       status: 'lobby',
       mode,
-      hostEmail: authSession.user.email,
+      hostEmail: authSession.user.email.trim().toLowerCase(),
     },
+    select: { id: true },
   })
 
   redirect(`/room/${session.id}`)
