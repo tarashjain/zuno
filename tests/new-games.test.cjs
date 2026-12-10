@@ -28,6 +28,19 @@ test('new game datasets have unique IDs/words and complete metadata', () => {
   for (const card of twentyQ.TWENTY_QUESTIONS_CARDS) {
     assert.equal(card.hints.length, 2)
   }
+
+  assert.ok(mafiaLib.MAFIA_STORIES.length >= 6)
+  const storyIds = new Set(mafiaLib.MAFIA_STORIES.map(s => s.id))
+  assert.equal(storyIds.size, mafiaLib.MAFIA_STORIES.length)
+  for (const story of mafiaLib.MAFIA_STORIES) {
+    assert.ok(story.opening.length > 40)
+    assert.ok(story.nightPrompt.length > 20)
+    assert.ok(story.killNarrations.length >= 6)
+    assert.ok(story.saveNarrations.length >= 3)
+    for (const line of story.killNarrations) {
+      assert.ok(line.includes('{victim}'), `Missing {victim} placeholder in story ${story.id}`)
+    }
+  }
 })
 
 test('Taboo hides cards from guessing teammates while allowing clue giver and opposing team watchers', async () => {
@@ -135,7 +148,10 @@ test('Mafia role distribution, secrecy, Doctor save, and win conditions work acc
     },
   })
 
-  await actions.startMafiaGame('room')
+  const started = await actions.startMafiaGame('room', 'midnight-express')
+  assert.equal(started.storyId, 'midnight-express')
+  assert.equal(started.narration, mafiaLib.getMafiaStory('midnight-express').opening)
+  assert.equal(started.storyLog.length, 1)
   // Guest 2 cannot peek at Player 1's role
   store.actor = { playerId: 2, isHost: false, room: { status: 'active', mode: 'individual', game: { slug: 'mafia' } } }
   await assert.rejects(actions.getMafiaRole('room', 1), /only view your own/)
@@ -143,7 +159,8 @@ test('Mafia role distribution, secrecy, Doctor save, and win conditions work acc
   // Force deterministic roles to test Doctor save & Detective investigation
   store.secretState.roles = { '1': 'mafia', '2': 'doctor', '3': 'detective', '4': 'villager' }
   store.actor = { playerId: 1, isHost: true, room: { status: 'active', mode: 'individual', game: { slug: 'mafia' } } }
-  await actions.beginMafiaNight('room')
+  const night1 = await actions.beginMafiaNight('room')
+  assert.equal(night1.narration, mafiaLib.getMafiaStory('midnight-express').nightPrompt)
 
   // Mafia targets 4, Doctor saves 4, Detective investigates 1
   store.actor = { playerId: 1, isHost: false, room: { status: 'active', mode: 'individual', game: { slug: 'mafia' } } }
@@ -154,14 +171,29 @@ test('Mafia role distribution, secrecy, Doctor save, and win conditions work acc
   const inv = await actions.submitMafiaNightAction('room', 3, 1)
   assert.equal(inv.investigation.isMafia, true)
 
-  // Resolve night — Doctor saved 4, so all 4 survive!
+  // Resolve night — Doctor saved 4, so all 4 survive and a save narration is produced!
   store.actor = { playerId: 1, isHost: true, room: { status: 'active', mode: 'individual', game: { slug: 'mafia' } } }
   const day = await actions.resolveMafiaNight('room')
   assert.equal(day.phase, 'day')
   assert.equal(day.aliveIds.length, 4)
+  assert.equal(day.saveCount, 1)
+  assert.ok(day.narration.includes('Doctor'))
 
-  // Town votes out Player 1 (Mafia) -> Town wins!
-  for (const voter of [2, 3, 4]) {
+  // Skip day vote to proceed to Night 2 and test kill narration with victim name
+  const night2 = await actions.resolveMafiaDay('room')
+  assert.equal(night2.phase, 'night')
+  assert.equal(night2.round, 2)
+
+  store.actor = { playerId: 1, isHost: false, room: { status: 'active', mode: 'individual', game: { slug: 'mafia' } } }
+  await actions.submitMafiaNightAction('room', 1, 4)
+  store.actor = { playerId: 1, isHost: true, room: { status: 'active', mode: 'individual', game: { slug: 'mafia' } } }
+  const day2 = await actions.resolveMafiaNight('room')
+  assert.equal(day2.phase, 'day')
+  assert.equal(day2.killCount, 1)
+  assert.ok(day2.narration.includes('P4'))
+
+  // Town votes out Player 1 (Mafia) -> Town wins with exile + finale narration!
+  for (const voter of [2, 3]) {
     store.actor = { playerId: voter, isHost: false, room: { status: 'active', mode: 'individual', game: { slug: 'mafia' } } }
     await actions.castMafiaVote('room', voter, 1)
   }
@@ -169,6 +201,9 @@ test('Mafia role distribution, secrecy, Doctor save, and win conditions work acc
   const end = await actions.resolveMafiaDay('room')
   assert.equal(end.phase, 'over')
   assert.equal(end.winner, 'town')
+  assert.ok(end.narration.includes('P1'))
+  assert.ok(end.narration.includes(mafiaLib.getMafiaStory('midnight-express').townWinEnding))
+  assert.ok(end.storyLog.length >= 4)
 })
 
 test('Spyfall protects spy/location secrets and restricts location guessing to the Spy', async () => {

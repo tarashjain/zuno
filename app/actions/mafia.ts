@@ -4,15 +4,35 @@ import { Prisma } from '@prisma/client'
 import prisma from '@/lib/db'
 import { requireRoomActor, requireRoomHost } from '@/lib/room-auth'
 import { shuffle } from '@/lib/shuffle'
-import { buildMafiaRoles, checkMafiaWinner, type MafiaRole } from '@/lib/mafia'
+import {
+  buildMafiaRoles,
+  checkMafiaWinner,
+  formatMafiaNarration,
+  getMafiaStory,
+  pickMafiaStory,
+  pickStoryLine,
+  ROLE_META,
+  type MafiaRole,
+} from '@/lib/mafia'
 
 export type MafiaPhase = 'roles' | 'night' | 'day' | 'over'
+
+export type MafiaStoryBeat = {
+  round: number
+  label: string
+  text: string
+}
 
 export type MafiaPublic = {
   kind: 'mafia'
   phase: MafiaPhase
   round: number
   stateKey: string
+  storyId?: string
+  narration?: string | null
+  storyLog?: MafiaStoryBeat[]
+  killCount?: number
+  saveCount?: number
   aliveIds: number[]
   eliminatedIds: number[]
   revealedRoles: Record<string, MafiaRole>
@@ -55,24 +75,31 @@ async function getMafiaSession(sessionId: string) {
   }
 }
 
-export async function startMafiaGame(sessionId: string): Promise<MafiaPublic> {
+export async function startMafiaGame(sessionId: string, storyId?: string): Promise<MafiaPublic> {
   await requireRoomHost(sessionId)
   const { players } = await getMafiaSession(sessionId)
   const roleDeck = shuffle(buildMafiaRoles(players.length))
   const roles: Record<string, MafiaRole> = {}
   players.forEach((p, idx) => { roles[String(p.id)] = roleDeck[idx] })
 
+  const story = pickMafiaStory(storyId)
+
   const publicState: MafiaPublic = {
     kind: 'mafia',
     phase: 'roles',
     round: 1,
     stateKey: randomUUID(),
+    storyId: story.id,
+    narration: story.opening,
+    storyLog: [{ round: 1, label: 'Opening Story', text: story.opening }],
+    killCount: 0,
+    saveCount: 0,
     aliveIds: players.map(p => p.id),
     eliminatedIds: [],
     revealedRoles: {},
     nightSubmitted: { mafia: false, doctor: false, detective: false },
     votes: {},
-    lastAnnouncement: 'Roles have been dealt privately. Everyone check your role!',
+    lastAnnouncement: 'Roles have been dealt privately. Read the opening story aloud as everyone checks their role!',
     winner: null,
   }
   const secretState: MafiaSecret = {
@@ -121,10 +148,13 @@ export async function beginMafiaNight(sessionId: string): Promise<MafiaPublic> {
   const { state, secret } = await getMafiaSession(sessionId)
   if (!state || !secret || state.phase !== 'roles') throw new Error('Mafia roles must be dealt first.')
 
+  const story = getMafiaStory(state.storyId)
+
   const nextPublic: MafiaPublic = {
     ...state,
     phase: 'night',
     stateKey: randomUUID(),
+    narration: story.nightPrompt,
     nightSubmitted: { mafia: false, doctor: false, detective: false },
     lastAnnouncement: 'Night falls over the town. Close your eyes…',
   }
@@ -205,32 +235,55 @@ export async function resolveMafiaNight(
   const mafiaTarget = localOverride ? localOverride.mafiaTargetId : secret.nightTarget
   const doctorSave = localOverride ? localOverride.doctorSaveId : secret.doctorSave
 
+  const story = getMafiaStory(state.storyId)
+  let killCount = state.killCount ?? 0
+  let saveCount = state.saveCount ?? 0
+  const storyLog = [...(state.storyLog ?? [])]
+
   let aliveIds = [...state.aliveIds]
   let eliminatedIds = [...state.eliminatedIds]
   let revealedRoles = { ...state.revealedRoles }
   let announcement = 'Dawn breaks — everyone survived the night!'
+  let narration = pickStoryLine(story.peacefulNarrations, state.round - 1)
+  let beatLabel = `Dawn ${state.round}`
 
   if (mafiaTarget !== null && aliveIds.includes(mafiaTarget)) {
     if (mafiaTarget === doctorSave) {
       announcement = 'The Mafia struck in the dark, but the Doctor saved their target! Nobody was eliminated.'
+      narration = pickStoryLine(story.saveNarrations, saveCount)
+      saveCount += 1
+      beatLabel = `Dawn ${state.round} · Saved`
     } else {
       aliveIds = aliveIds.filter(id => id !== mafiaTarget)
       eliminatedIds = [...eliminatedIds, mafiaTarget]
       revealedRoles[String(mafiaTarget)] = secret.roles[String(mafiaTarget)]
       const victimName = players.find(p => p.id === mafiaTarget)?.guestName ?? 'A player'
       announcement = `${victimName} was eliminated during the night.`
+      narration = formatMafiaNarration(pickStoryLine(story.killNarrations, killCount), { victim: victimName })
+      killCount += 1
+      beatLabel = `Dawn ${state.round} · ${victimName} Fell`
     }
   }
+
+  storyLog.push({ round: state.round, label: beatLabel, text: narration })
 
   const winner = checkMafiaWinner(aliveIds, secret.roles)
   if (winner) {
     revealedRoles = { ...secret.roles }
+    const ending = winner === 'town' ? story.townWinEnding : story.mafiaWinEnding
+    narration = `${narration} ${ending}`
+    storyLog.push({ round: state.round, label: 'Finale', text: ending })
   }
 
   const nextPublic: MafiaPublic = {
     ...state,
     phase: winner ? 'over' : 'day',
     stateKey: randomUUID(),
+    storyId: story.id,
+    narration,
+    storyLog,
+    killCount,
+    saveCount,
     aliveIds,
     eliminatedIds,
     revealedRoles,
@@ -305,10 +358,14 @@ export async function resolveMafiaDay(
     if (tied) eliminatedId = null
   }
 
+  const story = getMafiaStory(state.storyId)
+  const storyLog = [...(state.storyLog ?? [])]
+
   let aliveIds = [...state.aliveIds]
   let eliminatedIds = [...state.eliminatedIds]
   let revealedRoles = { ...state.revealedRoles }
   let announcement = 'The town could not agree — nobody was voted out today.'
+  let dayBeat: string | null = null
 
   if (eliminatedId !== null && aliveIds.includes(eliminatedId)) {
     aliveIds = aliveIds.filter(id => id !== eliminatedId)
@@ -317,11 +374,21 @@ export async function resolveMafiaDay(
     revealedRoles[String(eliminatedId)] = role
     const name = players.find(p => p.id === eliminatedId)?.guestName ?? 'A player'
     announcement = `${name} was voted out — they were ${role === 'mafia' ? 'MAFIA!' : 'innocent (' + role + ').'}`
+    const roleLabel = ROLE_META[role]?.label.toLowerCase() ?? role
+    dayBeat = formatMafiaNarration(
+      role === 'mafia' ? story.dayExileMafia : story.dayExileInnocent,
+      { victim: name, role: roleLabel }
+    )
+    storyLog.push({ round: state.round, label: `Day ${state.round} · ${name} Exiled`, text: dayBeat })
   }
 
   const winner = checkMafiaWinner(aliveIds, secret.roles)
+  let narration = dayBeat ? `${dayBeat} ${story.nightPrompt}` : story.nightPrompt
   if (winner) {
     revealedRoles = { ...secret.roles }
+    const ending = winner === 'town' ? story.townWinEnding : story.mafiaWinEnding
+    narration = dayBeat ? `${dayBeat} ${ending}` : ending
+    storyLog.push({ round: state.round, label: 'Finale', text: ending })
   }
 
   const nextPublic: MafiaPublic = {
@@ -329,6 +396,9 @@ export async function resolveMafiaDay(
     phase: winner ? 'over' : 'night',
     round: winner ? state.round : state.round + 1,
     stateKey: randomUUID(),
+    storyId: story.id,
+    narration,
+    storyLog,
     aliveIds,
     eliminatedIds,
     revealedRoles,
