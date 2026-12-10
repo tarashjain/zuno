@@ -4,6 +4,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import prisma from '@/lib/db'
 import DisplayNameForm from '@/components/account/DisplayNameForm'
+import { isMissingColumnError } from '@/lib/display-name'
 
 export default async function AccountPage() {
   const session = await getServerSession(authOptions)
@@ -12,10 +13,19 @@ export default async function AccountPage() {
   }
 
   const email = session.user.email.trim().toLowerCase()
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { email: true, displayName: true },
-  })
+  let user: { email: string; displayName?: string | null } | null
+  try {
+    user = await prisma.user.findUnique({
+      where: { email },
+      select: { email: true, displayName: true },
+    })
+  } catch (err) {
+    if (!isMissingColumnError(err)) throw err
+    user = await prisma.user.findUnique({
+      where: { email },
+      select: { email: true },
+    })
+  }
 
   if (!user) {
     redirect('/auth/signin')
@@ -31,7 +41,7 @@ export default async function AccountPage() {
         </p>
       </div>
 
-      <DisplayNameForm email={user.email} initialDisplayName={user.displayName} />
+      <DisplayNameForm email={user.email} initialDisplayName={user.displayName ?? null} />
 
       <div className="mt-6 flex items-center justify-between text-sm">
         <Link href="/history" className="text-[var(--muted)] font-semibold hover:text-[var(--accent)] transition-colors">

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import prisma from '@/lib/db'
 import { authOptions } from '@/lib/auth'
-import { normalizeDisplayName, resolveUserDisplayName } from '@/lib/display-name'
+import { isMissingColumnError, normalizeDisplayName, resolveUserDisplayName } from '@/lib/display-name'
 import { checkRateLimit } from '@/lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
@@ -17,10 +17,19 @@ export async function GET() {
   }
 
   const email = session.user.email.trim().toLowerCase()
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { email: true, displayName: true },
-  })
+  let user: { email: string; displayName?: string | null } | null
+  try {
+    user = await prisma.user.findUnique({
+      where: { email },
+      select: { email: true, displayName: true },
+    })
+  } catch (err) {
+    if (!isMissingColumnError(err)) throw err
+    user = await prisma.user.findUnique({
+      where: { email },
+      select: { email: true },
+    })
+  }
   if (!user) {
     return NextResponse.json({ error: 'Account not found.' }, { status: 404, headers: NO_STORE })
   }
@@ -28,7 +37,7 @@ export async function GET() {
   return NextResponse.json(
     {
       email: user.email,
-      displayName: user.displayName,
+      displayName: user.displayName ?? null,
       name: resolveUserDisplayName(user.displayName, user.email),
     },
     { headers: NO_STORE }
@@ -59,19 +68,29 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: parsed.error }, { status: 400, headers: NO_STORE })
   }
 
-  const updated = await prisma.user.update({
-    where: { email },
-    data: { displayName: parsed.value },
-    select: { email: true, displayName: true },
-  })
+  try {
+    const updated = await prisma.user.update({
+      where: { email },
+      data: { displayName: parsed.value },
+      select: { email: true, displayName: true },
+    })
 
-  return NextResponse.json(
-    {
-      ok: true,
-      email: updated.email,
-      displayName: updated.displayName,
-      name: resolveUserDisplayName(updated.displayName, updated.email),
-    },
-    { headers: NO_STORE }
-  )
+    return NextResponse.json(
+      {
+        ok: true,
+        email: updated.email,
+        displayName: updated.displayName,
+        name: resolveUserDisplayName(updated.displayName, updated.email),
+      },
+      { headers: NO_STORE }
+    )
+  } catch (err) {
+    if (isMissingColumnError(err)) {
+      return NextResponse.json(
+        { error: 'Display names are not enabled in the database yet. Run `npx prisma db push` to sync the schema.' },
+        { status: 503, headers: NO_STORE }
+      )
+    }
+    throw err
+  }
 }

@@ -37,3 +37,7 @@ export function hasCustomDisplayName(name?: string | null, email?: string | null
   const cleanEmail = typeof email === 'string' ? email.trim() : ''
   return !!cleanName && cleanName.toLowerCase() !== cleanEmail.toLowerCase()
 }
+
+export function isMissingColumnError(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && 'code' in err && (err as { code?: unknown }).code === 'P2022'
+}

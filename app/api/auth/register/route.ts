@@ -2,7 +2,7 @@ import { hash } from 'bcryptjs'
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/db'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
-import { normalizeDisplayName } from '@/lib/display-name'
+import { isMissingColumnError, normalizeDisplayName } from '@/lib/display-name'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MAX_EMAIL_LENGTH = 254
@@ -66,10 +66,18 @@ export async function POST(request: Request) {
 
   try {
     const passwordHash = await hash(password, 12)
-    await prisma.user.create({
-      data: { email, displayName: nameResult.value, passwordHash },
-      select: { id: true },
-    })
+    try {
+      await prisma.user.create({
+        data: { email, displayName: nameResult.value, passwordHash },
+        select: { id: true },
+      })
+    } catch (createErr) {
+      if (!isMissingColumnError(createErr)) throw createErr
+      await prisma.user.create({
+        data: { email, passwordHash },
+        select: { id: true },
+      })
+    }
     return NextResponse.json({ ok: true }, { status: 201, headers: { 'Cache-Control': 'no-store' } })
   } catch (err) {
     if (isUniqueConstraintError(err)) {

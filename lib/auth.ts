@@ -3,7 +3,7 @@ import CredentialsProvider from 'next-auth/providers/credentials'
 import { compare } from 'bcryptjs'
 import prisma from '@/lib/db'
 import { checkRateLimit, getClientIp, resetRateLimit } from '@/lib/rate-limit'
-import { resolveUserDisplayName } from '@/lib/display-name'
+import { isMissingColumnError, resolveUserDisplayName } from '@/lib/display-name'
 
 const MAX_EMAIL_LENGTH = 254
 const MAX_PASSWORD_LENGTH = 128
@@ -33,10 +33,19 @@ export const authOptions: NextAuthOptions = {
         const emailKey = `auth:login:email:${email}`
         if (!checkRateLimit(emailKey, LOGIN_EMAIL_LIMIT).ok) return null
 
-        const user = await prisma.user.findUnique({
-          where: { email },
-          select: { id: true, email: true, displayName: true, passwordHash: true },
-        })
+        let user: { id: string; email: string; displayName?: string | null; passwordHash: string } | null
+        try {
+          user = await prisma.user.findUnique({
+            where: { email },
+            select: { id: true, email: true, displayName: true, passwordHash: true },
+          })
+        } catch (err) {
+          if (!isMissingColumnError(err)) throw err
+          user = await prisma.user.findUnique({
+            where: { email },
+            select: { id: true, email: true, passwordHash: true },
+          })
+        }
         const passwordValid = await compare(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH)
         if (!user || !passwordValid) return null
 
@@ -55,12 +64,16 @@ export const authOptions: NextAuthOptions = {
         token.name = user.name
         token.email = user.email
       } else if (trigger === 'update' && typeof token.email === 'string') {
-        const current = await prisma.user.findUnique({
-          where: { email: token.email.trim().toLowerCase() },
-          select: { displayName: true, email: true },
-        })
-        if (current) {
-          token.name = resolveUserDisplayName(current.displayName, current.email)
+        try {
+          const current = await prisma.user.findUnique({
+            where: { email: token.email.trim().toLowerCase() },
+            select: { displayName: true, email: true },
+          })
+          if (current) {
+            token.name = resolveUserDisplayName(current.displayName, current.email)
+          }
+        } catch (err) {
+          if (!isMissingColumnError(err)) throw err
         }
       }
       return token

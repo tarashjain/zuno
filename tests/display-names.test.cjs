@@ -148,3 +148,85 @@ test('NextAuth jwt callback refreshes display name from DB on update trigger', a
   })
   assert.equal(session.user.name, 'Alex')
 })
+
+test('displayName P2022 missing-column fallback keeps register, sign-in, and profile working before db push', async () => {
+  rateLimit.clearRateLimitStore()
+  const p2022 = Object.assign(new Error('The column `User.displayName` does not exist'), { code: 'P2022' })
+  const nextResponse = {
+    json(body, init = {}) {
+      return { status: init.status ?? 200, headers: init.headers ?? {}, body }
+    },
+  }
+
+  // 1. Register retries without displayName on P2022
+  const createPayloads = []
+  const registerRoute = loadTs('app/api/auth/register/route.ts', {
+    bcryptjs: { hash: async () => 'hashed' },
+    'next/server': { NextResponse: nextResponse },
+    '@/lib/db': {
+      user: {
+        findUnique: async () => null,
+        create: async ({ data }) => {
+          createPayloads.push(data)
+          if ('displayName' in data) throw p2022
+          return { id: 'u1' }
+        },
+      },
+    },
+    '@/lib/rate-limit': rateLimit,
+    '@/lib/display-name': displayName,
+  })
+  const regRes = await registerRoute.POST({
+    headers: { get: () => '198.51.100.50' },
+    json: async () => ({ displayName: 'Alex', email: 'alex@example.com', password: 'password123' }),
+  })
+  assert.equal(regRes.status, 201)
+  assert.equal(createPayloads.length, 2)
+  assert.equal('displayName' in createPayloads[1], false)
+
+  // 2. Sign-in falls back when displayName column is missing
+  const { authOptions } = loadTs('lib/auth.ts', {
+    'next-auth/providers/credentials': config => config,
+    bcryptjs: { compare: async () => true },
+    '@/lib/db': {
+      user: {
+        findUnique: async ({ select }) => {
+          if (select?.displayName) throw p2022
+          return { id: 'u1', email: 'alex@example.com', passwordHash: 'hashed' }
+        },
+      },
+    },
+    '@/lib/rate-limit': rateLimit,
+    '@/lib/display-name': displayName,
+  })
+  const signedIn = await authOptions.providers[0].authorize(
+    { email: 'alex@example.com', password: 'password123' },
+    { headers: { 'x-forwarded-for': '198.51.100.51' } }
+  )
+  assert.equal(signedIn.email, 'alex@example.com')
+  assert.equal(signedIn.name, 'alex@example.com')
+
+  // 3. Profile GET falls back to null displayName and PATCH returns 503 with clear message
+  const profileRoute = loadTs('app/api/user/profile/route.ts', {
+    'next/server': { NextResponse: nextResponse },
+    'next-auth': { getServerSession: async () => ({ user: { email: 'alex@example.com' } }) },
+    '@/lib/auth': { authOptions: {} },
+    '@/lib/db': {
+      user: {
+        findUnique: async ({ select }) => {
+          if (select?.displayName) throw p2022
+          return { email: 'alex@example.com' }
+        },
+        update: async () => { throw p2022 },
+      },
+    },
+    '@/lib/display-name': displayName,
+    '@/lib/rate-limit': rateLimit,
+  })
+  const getRes = await profileRoute.GET()
+  assert.equal(getRes.status, 200)
+  assert.equal(getRes.body.displayName, null)
+  const patchRes = await profileRoute.PATCH({ json: async () => ({ displayName: 'Alex' }) })
+  assert.equal(patchRes.status, 503)
+  assert.match(patchRes.body.error, /prisma db push/)
+})

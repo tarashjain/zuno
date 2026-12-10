@@ -7,7 +7,7 @@ import LobbyLive from '@/components/room/LobbyLive'
 import ShareCodeButtons from '@/components/room/ShareCodeButtons'
 import { resolveRoomActor } from '@/lib/room-auth'
 import { roomHasExpired } from '@/lib/room-expiry'
-import { hasCustomDisplayName } from '@/lib/display-name'
+import { hasCustomDisplayName, isMissingColumnError } from '@/lib/display-name'
 
 export default async function GameRoom({ params }: { params: { id: string } }) {
   const session = await prisma.gameSession.findUnique({
@@ -108,6 +108,9 @@ export default async function GameRoom({ params }: { params: { id: string } }) {
       ? prisma.user.findUnique({
           where: { email: session.hostEmail.trim().toLowerCase() },
           select: { displayName: true },
+        }).catch(err => {
+          if (isMissingColumnError(err)) return null
+          throw err
         })
       : Promise.resolve(null),
     !isLocal ? getServerSession(authOptions) : Promise.resolve(null),
