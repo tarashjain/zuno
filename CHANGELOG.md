@@ -5,6 +5,14 @@ All notable changes to **Zuno** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 Every release updates `version` in `package.json`, which is displayed automatically in the global page footer.
 
+## [0.3.0] - 2026-12-10
+
+### Added
+- **20 Curated Mafia Stories**: Expanded Mafia to 20 server-only story packs (`lib/mafia-stories.ts`), each with an opening story, nightfall script, 6 unique per-kill narrations, 3 Doctor-save narrations, daytime exile scripts, and Town/Mafia finale endings.
+
+### Changed
+- **Automatic Random Story Selection in Mafia**: Removed the manual story selector UI so every new Mafia match automatically deals a random story (avoiding back-to-back repeats on Play Again) while keeping story payloads out of the client JS bundle.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added

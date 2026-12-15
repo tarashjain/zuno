@@ -4,16 +4,13 @@ import { Prisma } from '@prisma/client'
 import prisma from '@/lib/db'
 import { requireRoomActor, requireRoomHost } from '@/lib/room-auth'
 import { shuffle } from '@/lib/shuffle'
+import { buildMafiaRoles, checkMafiaWinner, ROLE_META, type MafiaRole } from '@/lib/mafia'
 import {
-  buildMafiaRoles,
-  checkMafiaWinner,
   formatMafiaNarration,
   getMafiaStory,
-  pickMafiaStory,
+  pickRandomMafiaStory,
   pickStoryLine,
-  ROLE_META,
-  type MafiaRole,
-} from '@/lib/mafia'
+} from '@/lib/mafia-stories'
 
 export type MafiaPhase = 'roles' | 'night' | 'day' | 'over'
 
@@ -29,6 +26,8 @@ export type MafiaPublic = {
   round: number
   stateKey: string
   storyId?: string
+  storyTitle?: string
+  storyEmoji?: string
   narration?: string | null
   storyLog?: MafiaStoryBeat[]
   killCount?: number
@@ -75,14 +74,14 @@ async function getMafiaSession(sessionId: string) {
   }
 }
 
-export async function startMafiaGame(sessionId: string, storyId?: string): Promise<MafiaPublic> {
+export async function startMafiaGame(sessionId: string): Promise<MafiaPublic> {
   await requireRoomHost(sessionId)
-  const { players } = await getMafiaSession(sessionId)
+  const { players, state: prevState } = await getMafiaSession(sessionId)
   const roleDeck = shuffle(buildMafiaRoles(players.length))
   const roles: Record<string, MafiaRole> = {}
   players.forEach((p, idx) => { roles[String(p.id)] = roleDeck[idx] })
 
-  const story = pickMafiaStory(storyId)
+  const story = pickRandomMafiaStory(prevState?.storyId)
 
   const publicState: MafiaPublic = {
     kind: 'mafia',
@@ -90,6 +89,8 @@ export async function startMafiaGame(sessionId: string, storyId?: string): Promi
     round: 1,
     stateKey: randomUUID(),
     storyId: story.id,
+    storyTitle: story.title,
+    storyEmoji: story.emoji,
     narration: story.opening,
     storyLog: [{ round: 1, label: 'Opening Story', text: story.opening }],
     killCount: 0,
@@ -154,6 +155,9 @@ export async function beginMafiaNight(sessionId: string): Promise<MafiaPublic> {
     ...state,
     phase: 'night',
     stateKey: randomUUID(),
+    storyId: story.id,
+    storyTitle: story.title,
+    storyEmoji: story.emoji,
     narration: story.nightPrompt,
     nightSubmitted: { mafia: false, doctor: false, detective: false },
     lastAnnouncement: 'Night falls over the town. Close your eyes…',
@@ -280,6 +284,8 @@ export async function resolveMafiaNight(
     phase: winner ? 'over' : 'day',
     stateKey: randomUUID(),
     storyId: story.id,
+    storyTitle: story.title,
+    storyEmoji: story.emoji,
     narration,
     storyLog,
     killCount,
@@ -397,6 +403,8 @@ export async function resolveMafiaDay(
     round: winner ? state.round : state.round + 1,
     stateKey: randomUUID(),
     storyId: story.id,
+    storyTitle: story.title,
+    storyEmoji: story.emoji,
     narration,
     storyLog,
     aliveIds,

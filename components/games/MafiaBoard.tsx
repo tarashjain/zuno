@@ -10,7 +10,7 @@ import {
   submitMafiaNightAction,
   type MafiaPublic,
 } from '@/app/actions/mafia'
-import { getMafiaStory, MAFIA_STORIES, ROLE_META, type MafiaRole } from '@/lib/mafia'
+import { ROLE_META, type MafiaRole } from '@/lib/mafia'
 import { useLiveBoard } from '@/components/room/useLiveBoard'
 import { BTN, GameAlert, GameHero, GameOverCard } from '@/components/games/GameUI'
 
@@ -46,7 +46,6 @@ export default function MafiaBoard({
   const [localNightTarget, setLocalNightTarget] = useState<string>('')
   const [localDoctorSave, setLocalDoctorSave] = useState<string>('')
   const [localDayElim, setLocalDayElim] = useState<string>('')
-  const [selectedStoryId, setSelectedStoryId] = useState<string>('random')
   const [showStoryLog, setShowStoryLog] = useState(false)
   const [investigationNote, setInvestigationNote] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -133,13 +132,12 @@ export default function MafiaBoard({
 
   if (!boardState) {
     const canStart = players.length >= 4
-    const previewStory = selectedStoryId === 'random' ? null : getMafiaStory(selectedStoryId)
     return (
-      <div className="max-w-xl mx-auto">
+      <div className="max-w-md mx-auto">
         <GameHero
           emoji="🌙"
           title="Mafia"
-          description="Pick a story for the Game Master to narrate aloud. Secret roles are dealt privately—survive the night and vote out the Mafia by day!"
+          description="Each game deals a fresh random story for the Game Master to narrate aloud, with private roles and dramatic night narrations."
         />
         {!canStart && (
           <p className="text-center text-sm font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-4">
@@ -147,71 +145,15 @@ export default function MafiaBoard({
           </p>
         )}
         {isHost ? (
-          <div className="space-y-4">
-            <div className="bg-white border-2 border-[var(--border)] rounded-2xl p-4 sm:p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-extrabold uppercase tracking-widest text-[var(--muted)]">
-                  🎙️ Choose a Story to Narrate
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setSelectedStoryId('random')}
-                  className={`text-xs font-bold px-2.5 py-1 rounded-full border transition-colors ${
-                    selectedStoryId === 'random'
-                      ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                      : 'bg-[var(--cream)] text-[var(--text)] border-[var(--border)] hover:border-[var(--accent)]'
-                  }`}
-                >
-                  🎲 Surprise Me
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {MAFIA_STORIES.map(story => {
-                  const active = selectedStoryId === story.id
-                  return (
-                    <button
-                      key={story.id}
-                      type="button"
-                      onClick={() => setSelectedStoryId(story.id)}
-                      className={`text-left p-3 rounded-xl border-2 transition-all ${
-                        active
-                          ? 'border-[var(--accent)] bg-[var(--cream)] shadow-sm'
-                          : 'border-[var(--border)] bg-[var(--paper)] hover:border-[var(--accent)]/60'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 font-black text-sm">
-                        <span className="text-lg">{story.emoji}</span>
-                        <span className="truncate">{story.title}</span>
-                      </div>
-                      <p className="text-xs font-medium text-[var(--muted)] mt-1 leading-snug">
-                        {story.tagline}
-                      </p>
-                    </button>
-                  )
-                })}
-              </div>
-
-              {previewStory && (
-                <div className="rounded-xl bg-[var(--cream)] border border-[var(--border)] p-3.5 text-xs sm:text-sm leading-relaxed text-[var(--text)]">
-                  <p className="text-[10px] font-extrabold uppercase tracking-widest text-[var(--muted)] mb-1">
-                    Opening Preview
-                  </p>
-                  <p className="italic">&ldquo;{previewStory.opening}&rdquo;</p>
-                </div>
-              )}
-            </div>
-
-            <button
-              onClick={() => run(() => startMafiaGame(session.id, selectedStoryId))}
-              disabled={loading || !canStart}
-              className={`w-full ${BTN.primary}`}
-            >
-              🃏 Deal Secret Roles →
-            </button>
-          </div>
+          <button
+            onClick={() => run(() => startMafiaGame(session.id))}
+            disabled={loading || !canStart}
+            className={`w-full ${BTN.primary}`}
+          >
+            🃏 Deal Secret Roles →
+          </button>
         ) : (
-          <p className="text-center py-8 font-bold text-[var(--muted)]">Waiting for the host to choose a story and deal roles…</p>
+          <p className="text-center py-8 font-bold text-[var(--muted)]">Waiting for the host to deal roles…</p>
         )}
         <div className="mt-4"><GameAlert message={error} /></div>
       </div>
@@ -219,9 +161,10 @@ export default function MafiaBoard({
   }
 
   const visibleRolePlayers = isLocal ? players : players.filter(p => p.id === myPlayerId)
-  const activeStory = getMafiaStory(boardState.storyId)
+  const storyTitle = boardState.storyTitle ?? 'Mafia'
+  const storyEmoji = boardState.storyEmoji ?? '🌙'
   const storyLog = boardState.storyLog ?? []
-  const currentNarration = boardState.narration ?? (boardState.phase === 'roles' ? activeStory.opening : null)
+  const currentNarration = boardState.narration ?? null
 
   return (
     <div className="max-w-lg mx-auto space-y-5">
@@ -252,7 +195,7 @@ export default function MafiaBoard({
             <span className={`text-[11px] font-extrabold uppercase tracking-widest ${
               boardState.phase === 'night' ? 'text-amber-300' : 'text-[var(--accent)]'
             }`}>
-              🎙️ Read Aloud · {activeStory.emoji} {activeStory.title}
+              🎙️ Read Aloud · {storyEmoji} {storyTitle}
             </span>
             {storyLog.length > 1 && (
               <button
@@ -512,24 +455,9 @@ export default function MafiaBoard({
             })}
           </ul>
           {isHost && (
-            <div className="space-y-2.5 pt-1">
-              <select
-                value={selectedStoryId}
-                onChange={e => setSelectedStoryId(e.target.value)}
-                aria-label="Choose story for next game"
-                className="w-full rounded-xl border border-white/25 bg-white/10 px-3 py-2.5 text-sm font-bold text-white"
-              >
-                <option value="random" className="text-black">🎲 Random Story</option>
-                {MAFIA_STORIES.map(story => (
-                  <option key={story.id} value={story.id} className="text-black">
-                    {story.emoji} {story.title}
-                  </option>
-                ))}
-              </select>
-              <button onClick={() => run(() => startMafiaGame(session.id, selectedStoryId))} disabled={loading} className={`w-full ${BTN.primary}`}>
-                Play Again
-              </button>
-            </div>
+            <button onClick={() => run(() => startMafiaGame(session.id))} disabled={loading} className={`w-full ${BTN.primary}`}>
+              Play Again (New Random Story)
+            </button>
           )}
         </GameOverCard>
       )}

@@ -5,6 +5,7 @@ const loadTs = require('./load-ts.cjs')
 const shuffleMod = loadTs('lib/shuffle.ts')
 const tabooCards = loadTs('lib/taboo-cards.ts')
 const mafiaLib = loadTs('lib/mafia.ts')
+const mafiaStories = loadTs('lib/mafia-stories.ts')
 const spyfallLib = loadTs('lib/spyfall-locations.ts')
 const kidsGames = loadTs('lib/kids-games.ts')
 const twentyQ = loadTs('lib/twenty-questions.ts')
@@ -29,10 +30,10 @@ test('new game datasets have unique IDs/words and complete metadata', () => {
     assert.equal(card.hints.length, 2)
   }
 
-  assert.ok(mafiaLib.MAFIA_STORIES.length >= 6)
-  const storyIds = new Set(mafiaLib.MAFIA_STORIES.map(s => s.id))
-  assert.equal(storyIds.size, mafiaLib.MAFIA_STORIES.length)
-  for (const story of mafiaLib.MAFIA_STORIES) {
+  assert.equal(mafiaStories.MAFIA_STORIES.length, 20)
+  const storyIds = new Set(mafiaStories.MAFIA_STORIES.map(s => s.id))
+  assert.equal(storyIds.size, mafiaStories.MAFIA_STORIES.length)
+  for (const story of mafiaStories.MAFIA_STORIES) {
     assert.ok(story.opening.length > 40)
     assert.ok(story.nightPrompt.length > 20)
     assert.ok(story.killNarrations.length >= 6)
@@ -127,6 +128,7 @@ test('Mafia role distribution, secrecy, Doctor save, and win conditions work acc
   const actions = loadTs('app/actions/mafia.ts', {
     '@/lib/shuffle': shuffleMod,
     '@/lib/mafia': mafiaLib,
+    '@/lib/mafia-stories': mafiaStories,
     '@/lib/room-auth': {
       requireRoomHost: async () => store.actor,
       requireRoomActor: async () => store.actor,
@@ -148,9 +150,12 @@ test('Mafia role distribution, secrecy, Doctor save, and win conditions work acc
     },
   })
 
-  const started = await actions.startMafiaGame('room', 'midnight-express')
-  assert.equal(started.storyId, 'midnight-express')
-  assert.equal(started.narration, mafiaLib.getMafiaStory('midnight-express').opening)
+  const started = await actions.startMafiaGame('room')
+  const dealtStory = mafiaStories.getMafiaStory(started.storyId)
+  assert.equal(started.storyId, dealtStory.id)
+  assert.equal(started.storyTitle, dealtStory.title)
+  assert.equal(started.storyEmoji, dealtStory.emoji)
+  assert.equal(started.narration, dealtStory.opening)
   assert.equal(started.storyLog.length, 1)
   // Guest 2 cannot peek at Player 1's role
   store.actor = { playerId: 2, isHost: false, room: { status: 'active', mode: 'individual', game: { slug: 'mafia' } } }
@@ -160,7 +165,7 @@ test('Mafia role distribution, secrecy, Doctor save, and win conditions work acc
   store.secretState.roles = { '1': 'mafia', '2': 'doctor', '3': 'detective', '4': 'villager' }
   store.actor = { playerId: 1, isHost: true, room: { status: 'active', mode: 'individual', game: { slug: 'mafia' } } }
   const night1 = await actions.beginMafiaNight('room')
-  assert.equal(night1.narration, mafiaLib.getMafiaStory('midnight-express').nightPrompt)
+  assert.equal(night1.narration, dealtStory.nightPrompt)
 
   // Mafia targets 4, Doctor saves 4, Detective investigates 1
   store.actor = { playerId: 1, isHost: false, room: { status: 'active', mode: 'individual', game: { slug: 'mafia' } } }
@@ -202,8 +207,12 @@ test('Mafia role distribution, secrecy, Doctor save, and win conditions work acc
   assert.equal(end.phase, 'over')
   assert.equal(end.winner, 'town')
   assert.ok(end.narration.includes('P1'))
-  assert.ok(end.narration.includes(mafiaLib.getMafiaStory('midnight-express').townWinEnding))
+  assert.ok(end.narration.includes(dealtStory.townWinEnding))
   assert.ok(end.storyLog.length >= 4)
+
+  // Play Again picks a different random story than the previous game
+  const replayed = await actions.startMafiaGame('room')
+  assert.notEqual(replayed.storyId, started.storyId)
 })
 
 test('Spyfall protects spy/location secrets and restricts location guessing to the Spy', async () => {
