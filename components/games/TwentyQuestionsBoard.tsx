@@ -206,15 +206,28 @@ export default function TwentyQuestionsBoard() {
           right={
             <button
               type="button"
-              onPointerDown={() => setHoldingPeek(true)}
-              onPointerUp={() => setHoldingPeek(false)}
-              onPointerLeave={() => setHoldingPeek(false)}
-              className="px-3 py-1 rounded-full text-xs font-bold bg-[var(--ink)] text-[var(--paper)] select-none"
+              onClick={() => setHoldingPeek(prev => !prev)}
+              className={`px-4 py-2 rounded-xl text-sm font-extrabold select-none transition-all ${
+                holdingPeek
+                  ? 'bg-[var(--accent)] text-white'
+                  : 'bg-[var(--ink)] text-[var(--paper)]'
+              }`}
             >
-              {holdingPeek ? card.word : 'Hold to Peek'}
+              {holdingPeek ? '🙈 Hide' : '👁️ Peek'}
             </button>
           }
         />
+
+        {holdingPeek && (
+          <div className="rounded-2xl bg-[var(--cream)] border-2 border-[var(--accent)] px-5 py-4 text-center space-y-1">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-[var(--muted)]">
+              Secret Word (Thinker Only)
+            </p>
+            <p className="text-2xl sm:text-3xl font-black text-[var(--ink)]">
+              {card.word}
+            </p>
+          </div>
+        )}
 
         <div className="bg-white border-2 border-[var(--border)] rounded-2xl p-6 text-center">
           <p className="text-xs font-bold uppercase tracking-widest text-[var(--muted)] mb-1">Questions Remaining</p>

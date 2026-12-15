@@ -5,6 +5,11 @@ All notable changes to **Zuno** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 Every release updates `version` in `package.json`, which is displayed automatically in the global page footer.
 
+## [0.3.1] - 2026-12-15
+
+### Fixed
+- **Mobile Tap-to-Reveal Readability**: Upgraded secret reveal controls in **Imposter**, **Mafia**, **Spyfall**, and **20 Questions** from small press-and-hold buttons (where a finger could obscure the revealed text) to large, full-width **Tap to Reveal / Tap to Hide** toggles that display secrets in a dedicated high-contrast panel clearly separate from the button, auto-hiding any previously revealed player in local pass-and-play mode.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added

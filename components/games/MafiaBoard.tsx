@@ -41,7 +41,7 @@ export default function MafiaBoard({
     initialBoardState?.kind === 'mafia' ? initialBoardState : null,
     initialPlayers
   )
-  const [holding, setHolding] = useState<Record<number, boolean>>({})
+  const [revealedPlayerId, setRevealedPlayerId] = useState<number | null>(null)
   const [roleCache, setRoleCache] = useState<Record<number, RoleInfo>>({})
   const [localNightTarget, setLocalNightTarget] = useState<string>('')
   const [localDoctorSave, setLocalDoctorSave] = useState<string>('')
@@ -76,7 +76,7 @@ export default function MafiaBoard({
   useEffect(() => {
     if (boardState?.phase === 'roles') {
       setRoleCache({})
-      setHolding({})
+      setRevealedPlayerId(null)
     }
   }, [boardState?.stateKey, boardState?.phase])
 
@@ -100,13 +100,19 @@ export default function MafiaBoard({
     }
   }
 
-  const peekRole = async (playerId: number) => {
-    setHolding(prev => ({ ...prev, [playerId]: true }))
+  const toggleRole = async (playerId: number) => {
+    if (revealedPlayerId === playerId) {
+      setRevealedPlayerId(null)
+      return
+    }
+    setError(null)
+    setRevealedPlayerId(playerId)
     if (roleCache[playerId]) return
     try {
       const info = await getMafiaRole(session.id, playerId)
       setRoleCache(prev => ({ ...prev, [playerId]: info }))
     } catch (e) {
+      setRevealedPlayerId(null)
       setError(e instanceof Error ? e.message : 'Could not load role.')
     }
   }
@@ -233,28 +239,50 @@ export default function MafiaBoard({
           {visibleRolePlayers.map(player => {
             const info = roleCache[player.id]
             const meta = info ? ROLE_META[info.role] : null
-            const isHolding = !!holding[player.id]
+            const isRevealed = revealedPlayerId === player.id
             return (
-              <div key={player.id} className="bg-white border-2 border-[var(--border)] rounded-xl p-4 space-y-2">
-                <div className="flex items-center justify-between gap-3">
+              <div key={player.id} className="bg-white border-2 border-[var(--border)] rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
                   <span className="font-extrabold text-lg truncate">{player.guestName}</span>
-                  <button
-                    onPointerDown={() => void peekRole(player.id)}
-                    onPointerUp={() => setHolding(prev => ({ ...prev, [player.id]: false }))}
-                    onPointerLeave={() => setHolding(prev => ({ ...prev, [player.id]: false }))}
-                    className={`px-4 py-2 rounded-lg text-sm font-bold select-none transition-all ${isHolding ? 'bg-[var(--accent)] text-white' : 'bg-[var(--ink)] text-[var(--paper)]'}`}
-                  >
-                    {isHolding ? (meta ? `${meta.emoji} ${meta.label}` : 'Loading…') : 'Hold to Reveal Role'}
-                  </button>
+                  {isRevealed && (
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                      Viewing
+                    </span>
+                  )}
                 </div>
-                {isHolding && meta && info && (
-                  <div className="rounded-lg bg-[var(--surface2)] p-3 text-xs font-semibold text-[var(--text)]">
-                    <p>{meta.summary}</p>
-                    {info.fellowMafia.length > 0 && (
-                      <p className="mt-1 text-red-700 font-bold">Fellow Mafia: {info.fellowMafia.join(', ')}</p>
+                {isRevealed && (
+                  <div className="rounded-xl bg-[var(--cream)] border-2 border-[var(--accent)] p-4 text-center space-y-1.5">
+                    {meta && info ? (
+                      <>
+                        <p className="text-[11px] font-bold uppercase tracking-widest text-[var(--muted)]">
+                          Your Secret Role
+                        </p>
+                        <p className="text-2xl sm:text-3xl font-black text-[var(--ink)]">
+                          {meta.emoji} {meta.label}
+                        </p>
+                        <p className="text-sm font-semibold text-[var(--text)] pt-1">{meta.summary}</p>
+                        {info.fellowMafia.length > 0 && (
+                          <p className="pt-1 text-sm text-red-700 font-extrabold">
+                            Fellow Mafia: {info.fellowMafia.join(', ')}
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <p className="text-base font-bold text-[var(--muted)] py-2">Loading role…</p>
                     )}
                   </div>
                 )}
+                <button
+                  type="button"
+                  onClick={() => void toggleRole(player.id)}
+                  className={`w-full px-5 py-3.5 rounded-xl text-base font-extrabold select-none transition-all ${
+                    isRevealed
+                      ? 'bg-[var(--accent)] text-white shadow-[0_2px_0_#b83208]'
+                      : 'bg-[var(--ink)] text-[var(--paper)] hover:brightness-110'
+                  }`}
+                >
+                  {isRevealed ? '🙈 Tap to Hide Role' : '👁️ Tap to Reveal Role'}
+                </button>
               </div>
             )
           })}

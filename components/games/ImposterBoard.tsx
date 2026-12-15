@@ -28,7 +28,7 @@ export default function ImposterBoard({
     initialBoardState?.kind === 'imposter' ? initialBoardState : null,
     initialPlayers
   )
-  const [holding, setHolding] = useState<Record<number, boolean>>({})
+  const [revealedPlayerId, setRevealedPlayerId] = useState<number | null>(null)
   const [secrets, setSecrets] = useState<Record<number, PlayerSecret>>({})
   const [reveal, setReveal] = useState<Reveal | null>(null)
   const [loading, setLoading] = useState(false)
@@ -46,6 +46,7 @@ export default function ImposterBoard({
   }, [boardState?.revealed, myPlayerId, reveal, session.id])
 
   useEffect(() => {
+    setRevealedPlayerId(null)
     setSecrets({})
     setReveal(null)
   }, [boardState?.roundKey])
@@ -56,7 +57,7 @@ export default function ImposterBoard({
     try {
       const state = await startImposterRound(session.id)
       replaceBoardState(state)
-      setHolding({})
+      setRevealedPlayerId(null)
       setSecrets({})
       setReveal(null)
     } catch (caught) {
@@ -66,20 +67,22 @@ export default function ImposterBoard({
     }
   }
 
-  const showWord = async (playerId: number) => {
-    setHolding(current => ({ ...current, [playerId]: true }))
+  const toggleWord = async (playerId: number) => {
+    if (revealedPlayerId === playerId) {
+      setRevealedPlayerId(null)
+      return
+    }
+    setError(null)
+    setRevealedPlayerId(playerId)
     if (secrets[playerId]) return
     try {
       const result = await getImposterSecret(session.id, playerId)
       setSecrets(current => ({ ...current, [playerId]: { word: result.word, isImposter: result.isImposter } }))
       if (result.reveal) setReveal(result.reveal)
     } catch (caught) {
+      setRevealedPlayerId(null)
       setError(caught instanceof Error ? caught.message : 'Could not reveal the word.')
     }
-  }
-
-  const hideWord = (playerId: number) => {
-    setHolding(current => ({ ...current, [playerId]: false }))
   }
 
   const revealRound = async () => {
@@ -103,14 +106,14 @@ export default function ImposterBoard({
           emoji="🕵️"
           title="Imposter"
           description={session.mode === 'local'
-            ? 'Pass this device around. Each player holds only their own button to see their secret word.'
-            : 'Hold your button privately to see your word. Hidden words are sent only to the correct player.'}
+            ? 'Pass this device around. Each player taps to reveal their secret word, then taps to hide before passing.'
+            : 'Tap privately to view your secret word. Hidden words are sent only to the correct player.'}
         />
       ) : (
         <GameCard tone="cream" className="p-4 text-sm font-semibold text-[var(--muted)]">
           {session.mode === 'local'
-            ? 'Pass this device around. Each player holds only their own button to see their word.'
-            : 'Hold your button privately to see your word. Hidden words are sent only to the correct player.'}
+            ? 'Pass this device around. Each player taps to reveal their word, then taps to hide before passing.'
+            : 'Tap privately to view your word. Hidden words are sent only to the correct player.'}
         </GameCard>
       )}
 
@@ -133,16 +136,37 @@ export default function ImposterBoard({
           <div className="space-y-3">
             {visiblePlayers.map(player => {
               const secret = secrets[player.id]
+              const isRevealed = revealedPlayerId === player.id
               return (
-                <div key={player.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border-2 border-[var(--border)] rounded-2xl px-4 py-3.5">
-                  <span className="font-extrabold text-lg max-w-full break-words">{player.guestName}</span>
+                <div key={player.id} className="bg-white border-2 border-[var(--border)] rounded-2xl p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-extrabold text-lg max-w-full break-words">{player.guestName}</span>
+                    {isRevealed && (
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                        Viewing
+                      </span>
+                    )}
+                  </div>
+                  {isRevealed && (
+                    <div className="rounded-xl bg-[var(--cream)] border-2 border-[var(--accent)] px-4 py-4 text-center">
+                      <p className="text-[11px] font-bold uppercase tracking-widest text-[var(--muted)] mb-1">
+                        Your Secret Word
+                      </p>
+                      <p className="text-2xl sm:text-3xl font-black tracking-tight text-[var(--ink)] break-words">
+                        {secret?.word ?? 'Loading…'}
+                      </p>
+                    </div>
+                  )}
                   <button
-                    className={`w-full sm:w-auto font-bold text-sm rounded-xl px-4 py-2.5 select-none transition-all sm:min-w-[160px] text-center break-words ${holding[player.id] ? 'bg-[var(--accent)] text-white' : 'bg-[var(--ink)] text-[var(--paper)]'}`}
-                    onPointerDown={() => showWord(player.id)}
-                    onPointerUp={() => hideWord(player.id)}
-                    onPointerLeave={() => hideWord(player.id)}
+                    type="button"
+                    onClick={() => void toggleWord(player.id)}
+                    className={`w-full font-extrabold text-base rounded-xl px-5 py-3.5 select-none transition-all text-center ${
+                      isRevealed
+                        ? 'bg-[var(--accent)] text-white shadow-[0_2px_0_#b83208]'
+                        : 'bg-[var(--ink)] text-[var(--paper)] hover:brightness-110'
+                    }`}
                   >
-                    {holding[player.id] ? (secret?.word ?? 'Loading…') : 'Hold to Reveal'}
+                    {isRevealed ? '🙈 Tap to Hide Word' : '👁️ Tap to Reveal Word'}
                   </button>
                 </div>
               )

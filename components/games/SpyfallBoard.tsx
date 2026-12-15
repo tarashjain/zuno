@@ -38,7 +38,7 @@ export default function SpyfallBoard({
     initialBoardState?.kind === 'spyfall' ? initialBoardState : null,
     initialPlayers
   )
-  const [holding, setHolding] = useState<Record<number, boolean>>({})
+  const [revealedPlayerId, setRevealedPlayerId] = useState<number | null>(null)
   const [secrets, setSecrets] = useState<Record<number, CardSecret>>({})
   const [crossedOff, setCrossedOff] = useState<Record<string, boolean>>({})
   const [duration, setDuration] = useState<number>(8)
@@ -48,7 +48,7 @@ export default function SpyfallBoard({
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    setHolding({})
+    setRevealedPlayerId(null)
     setSecrets({})
     setCrossedOff({})
     setGuessLocationId('')
@@ -84,13 +84,19 @@ export default function SpyfallBoard({
     }
   }
 
-  const peek = async (playerId: number) => {
-    setHolding(prev => ({ ...prev, [playerId]: true }))
+  const toggleCard = async (playerId: number) => {
+    if (revealedPlayerId === playerId) {
+      setRevealedPlayerId(null)
+      return
+    }
+    setError(null)
+    setRevealedPlayerId(playerId)
     if (secrets[playerId]) return
     try {
       const secret = await getSpyfallSecret(session.id, playerId)
       setSecrets(prev => ({ ...prev, [playerId]: secret }))
     } catch (e) {
+      setRevealedPlayerId(null)
       setError(e instanceof Error ? e.message : 'Could not load your Spyfall card.')
     }
   }
@@ -169,32 +175,56 @@ export default function SpyfallBoard({
           <div className="space-y-3">
             {visiblePlayers.map(player => {
               const secret = secrets[player.id]
-              const isHolding = !!holding[player.id]
+              const isRevealed = revealedPlayerId === player.id
               return (
-                <div key={player.id} className="bg-white border-2 border-[var(--border)] rounded-xl p-4 space-y-2">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div key={player.id} className="bg-white border-2 border-[var(--border)] rounded-2xl p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="font-extrabold text-lg truncate">{player.guestName}</span>
-                    <button
-                      onPointerDown={() => void peek(player.id)}
-                      onPointerUp={() => setHolding(prev => ({ ...prev, [player.id]: false }))}
-                      onPointerLeave={() => setHolding(prev => ({ ...prev, [player.id]: false }))}
-                      className={`px-4 py-2.5 rounded-lg text-sm font-bold select-none transition-all ${isHolding ? 'bg-[var(--accent)] text-white' : 'bg-[var(--ink)] text-[var(--paper)]'}`}
-                    >
-                      {isHolding ? 'Showing Secret…' : 'Hold to View Card'}
-                    </button>
+                    {isRevealed && (
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                        Viewing
+                      </span>
+                    )}
                   </div>
-                  {isHolding && secret && (
-                    <div className={`rounded-xl p-3 text-sm font-bold ${secret.isSpy ? 'bg-red-50 border border-red-200 text-red-800' : 'bg-[var(--cream)] border border-[var(--border)] text-[var(--ink)]'}`}>
-                      {secret.isSpy ? (
-                        <>🕵️ You are the <strong>SPY</strong>! Ask subtle questions and deduce the location.</>
+                  {isRevealed && (
+                    <div className={`rounded-xl p-4 text-center space-y-1.5 ${
+                      secret?.isSpy
+                        ? 'bg-red-50 border-2 border-red-300 text-red-900'
+                        : 'bg-[var(--cream)] border-2 border-[var(--accent)] text-[var(--ink)]'
+                    }`}>
+                      {!secret ? (
+                        <p className="text-base font-bold text-[var(--muted)] py-1">Loading card…</p>
+                      ) : secret.isSpy ? (
+                        <>
+                          <p className="text-2xl font-black">🕵️ You are the SPY!</p>
+                          <p className="text-sm font-semibold">Ask subtle questions and deduce the secret location.</p>
+                        </>
                       ) : (
                         <>
-                          <div>Location: <span className="text-[var(--accent)]">{secret.locationEmoji} {secret.locationName}</span></div>
-                          <div className="text-xs text-[var(--muted)] mt-1">Your Role: <strong className="text-[var(--ink)]">{secret.role}</strong></div>
+                          <p className="text-[11px] font-bold uppercase tracking-widest text-[var(--muted)]">
+                            Secret Location
+                          </p>
+                          <p className="text-2xl sm:text-3xl font-black text-[var(--accent)]">
+                            {secret.locationEmoji} {secret.locationName}
+                          </p>
+                          <p className="text-sm font-semibold text-[var(--muted)] pt-1">
+                            Your Role: <strong className="text-[var(--ink)]">{secret.role}</strong>
+                          </p>
                         </>
                       )}
                     </div>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => void toggleCard(player.id)}
+                    className={`w-full px-5 py-3.5 rounded-xl text-base font-extrabold select-none transition-all ${
+                      isRevealed
+                        ? 'bg-[var(--accent)] text-white shadow-[0_2px_0_#b83208]'
+                        : 'bg-[var(--ink)] text-[var(--paper)] hover:brightness-110'
+                    }`}
+                  >
+                    {isRevealed ? '🙈 Tap to Hide Card' : '👁️ Tap to Reveal Card'}
+                  </button>
                 </div>
               )
             })}
