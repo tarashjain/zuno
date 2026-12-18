@@ -83,9 +83,10 @@ test('Buzzer engine enforces 2-10 teams, balances up to 40 players, orders buzze
   assert.equal(buzzerLib.clampReactionMs(999999, 1000, 1500), 900) // serverElapsed (500) + 400 tolerance
 })
 
-test('joinSession allows up to 40 players for Buzzer rooms while keeping 30-player cap for other games', async () => {
+test('joinSession allows up to 40 players for Buzzer rooms, blocks Host from joining as a player, and keeps 30-player cap for other games', async () => {
   let roomCount = 39
   let roomSlug = 'buzzer'
+  let authEmail = null
   const scoreActions = loadTs('app/actions/score.ts', {
     '@/lib/db': {
       gameSession: {
@@ -115,7 +116,7 @@ test('joinSession allows up to 40 players for Buzzer rooms while keeping 30-play
         set: () => {},
       }),
     },
-    'next-auth': { getServerSession: async () => null },
+    'next-auth': { getServerSession: async () => (authEmail ? { user: { email: authEmail } } : null) },
     '@/lib/auth': { authOptions: {} },
     '@/lib/room-auth': {
       playerCookieName: id => `zuno_p_${id}`,
@@ -129,7 +130,14 @@ test('joinSession allows up to 40 players for Buzzer rooms while keeping 30-play
     },
   })
 
-  // 40th player joins Buzzer cleanly
+  // Host cannot join a Buzzer room as a player
+  authEmail = 'HOST@example.com'
+  const denyHost = await scoreActions.joinSession('buzz-room', 'Host Person')
+  assert.equal(denyHost.ok, false)
+  assert.match(denyHost.reason, /Host Console/)
+
+  // Non-host guest (40th player) joins Buzzer cleanly
+  authEmail = null
   const ok40 = await scoreActions.joinSession('buzz-room', 'Player 40')
   assert.equal(ok40.ok, true)
 
@@ -145,6 +153,14 @@ test('joinSession allows up to 40 players for Buzzer rooms while keeping 30-play
   const deny31 = await scoreActions.joinSession('mafia-room', 'Player 31')
   assert.equal(deny31.ok, false)
   assert.match(deny31.reason, /maximum of 30/)
+
+  // Host also blocked from joining as a player in Multi-Phone Mafia
+  roomSlug = 'mafia'
+  roomCount = 4
+  authEmail = 'host@example.com'
+  const denyMafiaHost = await scoreActions.joinSession('mafia-room', 'Host Person')
+  assert.equal(denyMafiaHost.ok, false)
+  assert.match(denyMafiaHost.reason, /Mafia room controls/)
 })
 
 function makeBuzzerHarness(mode = 'individual') {
@@ -251,6 +267,10 @@ test('Buzzer actions support Share Code only, Host + Player team pick, queue/loc
   state = await h.actions.openBuzzer('room')
   assert.equal(state.phase, 'open')
   assert.equal(state.questionNumber, 1)
+
+  // Host cannot buzz in even if a player cookie were present
+  h.store.actor = { playerId: 1, isHost: true, room: { status: 'active', mode: 'individual', game: { slug: 'buzzer' } } }
+  await assert.rejects(h.actions.pressBuzzer('room', 150), /Host Console/)
 
   h.store.actor = { playerId: 1, isHost: false, room: { status: 'active', mode: 'individual', game: { slug: 'buzzer' } } }
   state = await h.actions.pressBuzzer('room', 200)

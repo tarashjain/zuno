@@ -184,6 +184,21 @@ export default async function GameRoom({ params }: { params: { id: string } }) {
         initialMyPlayerId={myPlayerId}
         defaultGuestName={defaultGuestName}
         minPlayers={minPlayers}
+        hostOnly={
+          session.game.slug === 'buzzer'
+            ? {
+                title: 'You’re the Quiz Host',
+                description:
+                  'You configure teams, open & lock the buzzer, and judge answers — you don’t join as a player.',
+              }
+            : session.game.slug === 'mafia' && !isLocal
+              ? {
+                  title: 'You’re the Room Host',
+                  description:
+                    'You run Mafia phases, timers, and room controls — you don’t join as a player.',
+                }
+              : null
+        }
       />
     </main>
   )

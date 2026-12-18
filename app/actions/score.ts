@@ -11,6 +11,7 @@ import { createPlayerTokenSigner, readPlayerToken, PLAYER_TOKEN_MAX_AGE } from '
 const MAX_NOTE_LENGTH = 200
 const MAX_ROUND_ENTRIES = 100
 const MAX_ROOM_PLAYERS = 30
+const HOST_ONLY_SHARE_GAMES = new Set(['buzzer', 'mafia'])
 const GAME_MIN_PLAYERS: Record<string, number> = {
   mafia: 4,
   taboo: 4,
@@ -122,6 +123,18 @@ export async function joinSession(
       return { ok: false, reason: 'Only the host can add players to a local game.' }
     }
   } else {
+    if (room.game?.slug && HOST_ONLY_SHARE_GAMES.has(room.game.slug)) {
+      const authSession = await getServerSession(authOptions)
+      if (isSameEmail(authSession?.user?.email, room.hostEmail)) {
+        return {
+          ok: false,
+          reason:
+            room.game.slug === 'buzzer'
+              ? 'As the host, you run the Buzzer Host Console — share the room code for players to join.'
+              : 'As the host, you run the Mafia room controls — share the room code for players to join.',
+        }
+      }
+    }
     // In a share-code room, one device/browser may only join as a single player —
     // everyone else must join from their own device using the room code.
     const existingPlayerId = readPlayerToken(sessionId, cookies().get(playerCookieName(sessionId))?.value)

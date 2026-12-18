@@ -17,6 +17,7 @@ export default function LobbyLive({
   initialMyPlayerId,
   defaultGuestName,
   minPlayers = 1,
+  hostOnly = null,
 }: {
   sessionId: string
   mode: string
@@ -26,6 +27,7 @@ export default function LobbyLive({
   initialMyPlayerId: number | null
   defaultGuestName?: string
   minPlayers?: number
+  hostOnly?: { title: string; description: string } | null
 }) {
   const router = useRouter()
   const [status, setStatus] = useState(initialStatus)
@@ -144,53 +146,76 @@ export default function LobbyLive({
   return (
     <>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {/* Join / add player form */}
+        {/* Join / add player form (hidden for host-only games like Buzzer) */}
         <div className="bg-white border-2 border-[var(--border)] rounded-xl p-5">
-          <h2 className="text-lg font-extrabold mb-4">{isLocal ? 'Add Player' : 'Join Game'}</h2>
-
-          {!isLocal && myPlayerId !== null && me ? (
-            <div>
-              <p className="text-sm font-semibold text-[var(--muted)] mb-2">
-                You joined as <strong className="text-[var(--text)]">{me.guestName}</strong>
+          {hostOnly && isHost ? (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <span className="text-2xl">🎙️</span>
+                <h2 className="text-lg font-extrabold">{hostOnly.title}</h2>
+              </div>
+              <p className="text-sm font-semibold text-[var(--muted)] leading-relaxed">
+                {hostOnly.description}
               </p>
-              <button
-                onClick={handleToggleReady}
-                disabled={pending}
-                className={`w-full py-3 rounded-xl font-bold transition-all disabled:opacity-50 ${
-                  me.ready
-                    ? 'bg-[var(--accent)] text-white shadow-[0_2px_0_#b83208]'
-                    : 'bg-[var(--cream)] border-2 border-[var(--border)] hover:border-[var(--accent)]'
-                }`}
-              >
-                {me.ready ? '✅ Ready!' : "I'm Ready"}
-              </button>
+              <p className="text-xs font-semibold text-[var(--muted)] leading-relaxed">
+                Share the room code above so players can join on their own phones and tap Ready.
+              </p>
+              <div className="flex items-center justify-between bg-[var(--cream)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 text-xs font-bold">
+                <span className="text-[var(--muted)]">Players Ready</span>
+                <span className="text-[var(--ink)] font-mono">
+                  {players.filter(p => p.ready).length} / {players.length}
+                </span>
+              </div>
             </div>
           ) : (
-            <div className="flex flex-col gap-3">
-              <input
-                type="text"
-                placeholder="Your name…"
-                value={guestName}
-                onChange={e => setGuestName(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && handleJoin()}
-                className="p-3 border-2 border-[var(--border)] rounded-xl bg-[var(--paper)] font-semibold outline-none focus:border-[var(--accent)] transition-colors"
-              />
-              <button
-                onClick={handleJoin}
-                disabled={pending || !guestName.trim()}
-                className="bg-[#16a34a] text-white py-3 rounded-xl font-bold hover:brightness-110 disabled:opacity-50 transition-all shadow-[0_2px_0_#166534]"
-              >
-                {isLocal ? 'Add Player' : 'Join Lobby'}
-              </button>
-              {!isLocal && (
-                <p className="text-xs font-semibold text-[var(--muted)] text-center">
-                  This joins you personally, from this device. Other players join with the room code from their own device.
-                </p>
+            <>
+              <h2 className="text-lg font-extrabold mb-4">{isLocal ? 'Add Player' : 'Join Game'}</h2>
+
+              {!isLocal && myPlayerId !== null && me ? (
+                <div>
+                  <p className="text-sm font-semibold text-[var(--muted)] mb-2">
+                    You joined as <strong className="text-[var(--text)]">{me.guestName}</strong>
+                  </p>
+                  <button
+                    onClick={handleToggleReady}
+                    disabled={pending}
+                    className={`w-full py-3 rounded-xl font-bold transition-all disabled:opacity-50 ${
+                      me.ready
+                        ? 'bg-[var(--accent)] text-white shadow-[0_2px_0_#b83208]'
+                        : 'bg-[var(--cream)] border-2 border-[var(--border)] hover:border-[var(--accent)]'
+                    }`}
+                  >
+                    {me.ready ? '✅ Ready!' : "I'm Ready"}
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  <input
+                    type="text"
+                    placeholder="Your name…"
+                    value={guestName}
+                    onChange={e => setGuestName(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && handleJoin()}
+                    className="p-3 border-2 border-[var(--border)] rounded-xl bg-[var(--paper)] font-semibold outline-none focus:border-[var(--accent)] transition-colors"
+                  />
+                  <button
+                    onClick={handleJoin}
+                    disabled={pending || !guestName.trim()}
+                    className="bg-[#16a34a] text-white py-3 rounded-xl font-bold hover:brightness-110 disabled:opacity-50 transition-all shadow-[0_2px_0_#166534]"
+                  >
+                    {isLocal ? 'Add Player' : 'Join Lobby'}
+                  </button>
+                  {!isLocal && (
+                    <p className="text-xs font-semibold text-[var(--muted)] text-center">
+                      This joins you personally, from this device. Other players join with the room code from their own device.
+                    </p>
+                  )}
+                  {joinError && (
+                    <p className="text-xs font-bold text-[#dc2626] text-center">{joinError}</p>
+                  )}
+                </div>
               )}
-              {joinError && (
-                <p className="text-xs font-bold text-[#dc2626] text-center">{joinError}</p>
-              )}
-            </div>
+            </>
           )}
         </div>
 

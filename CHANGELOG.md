@@ -5,6 +5,16 @@ All notable changes to **Zuno** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 Every release updates `version` in `package.json`, which is displayed automatically in the global page footer.
 
+## [0.6.1] - 2026-12-18
+
+### Fixed
+- **Strict Host-Only Lobby for Buzzer & Mafia (Multi-Phone)**: Prevented the room host from joining as a player in **Buzzer** and **Mafia (Multi-Phone)** — replaced the lobby "Join Game" form with a dedicated Host info panel showing live Ready counts, and enforced server-side host-join and host-buzz guards in `joinSession` and `pressBuzzer` while keeping all-players-ready start checks intact.
+
+## [0.6.1] - 2026-12-18
+
+### Fixed
+- **Strict Host-Only Lobby for Buzzer & Mafia (Multi-Phone)**: Prevented the room host from joining as a player in **Buzzer** and **Mafia (Multi-Phone)** — replaced the lobby "Join Game" form with a dedicated Host info panel showing live Ready counts, and enforced server-side host-join and host-buzz guards in `joinSession` and `pressBuzzer` while keeping all-players-ready start checks intact.
+
 ## [0.6.0] - 2026-12-18
 
 ### Added

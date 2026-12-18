@@ -292,6 +292,7 @@ export async function pressBuzzer(
   clientReactionMs?: number | null
 ): Promise<BuzzerPublic> {
   const actor = await requireRoomActor(sessionId)
+  if (actor.isHost) throw new Error('The host runs the Host Console and cannot buzz in.')
   if (actor.playerId === null) throw new Error('Join as a player to buzz in.')
 
   const { players, state } = await getBuzzerSession(sessionId)
