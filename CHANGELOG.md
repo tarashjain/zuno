@@ -5,6 +5,16 @@ All notable changes to **Zuno** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 Every release updates `version` in `package.json`, which is displayed automatically in the global page footer.
 
+## [0.4.0] - 2026-12-18
+
+### Added
+- **TileSync (Multi-Phone Tabletop Game)**: Added **TileSync** (`slug: tilesync`, Share Code only, 2–16 players) where players lay their phones flat on a table to form one shared multi-screen game board across 4 synced modes:
+  - **⚡ Rush Mode**: 90-second race tapping your assigned color & icon across all phones on the table (+10 pts + streaks, 💀 bomb penalties).
+  - **🔁 Echo Mode**: Co-op memory game where a glowing pulse hops from phone to phone and players tap the exact sequence back (3 team lives).
+  - **🤝 Hold Mode**: Co-op multi-screen ring holds scaling from single-phone holds to cross-table and simultaneous 2-hand holds across 6 stages.
+  - **⚔️ Duel Mode**: 5-round head-to-head millisecond reaction test with false-start detection and live ms leaderboards.
+- **Server Clock Calibration**: Added `serverNowMs` to `/api/room/[id]/board` so multi-phone clients stay tightly synchronized without external WebSocket infrastructure, plus Screen Wake Lock and Web Audio cues.
+
 ## [0.3.1] - 2026-12-15
 
 ### Fixed

@@ -47,6 +47,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   return NextResponse.json(
     {
       status,
+      serverNowMs: Date.now(),
       boardState: session.boardState,
       players: session.players,
     },

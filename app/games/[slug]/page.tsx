@@ -167,6 +167,19 @@ const GAME_INFO: Record<string, { name: string; emoji: string; description: stri
       'At any point before time expires, the Spy may guess the location to win — or the group reveals and votes out the Spy!',
     ],
   },
+  tilesync: {
+    name: 'TileSync',
+    emoji: '🧩',
+    description: 'Lay 2–16 phones flat on a table to form one shared multi-screen game board across 4 fast party modes.',
+    rules: [
+      'Share Code only (2–16 players): the host creates a room and everyone joins on their own phone with the room code — no guest account needed.',
+      'Each phone is assigned a unique Color & Icon. Lay all phones flat on the table facing up.',
+      '⚡ Rush Mode: Race for 90 seconds to tap YOUR color & icon as targets flash across any phone on the table (+10 pts + streak). Never tap opponents’ colors (they get the points!) and dodge 💀 bombs (-10 pts).',
+      '🔁 Echo Mode: Watch the glowing pulse hop from phone to phone, then tap each phone back in the exact sequence. The sequence grows every round — 3 team lives.',
+      '🤝 Hold Mode: Co-op challenge where everyone presses and holds their assigned color until each ring closes completely, scaling up to cross-table and multi-hand holds.',
+      '⚔️ Duel Mode: Wait through a tense pause and tap the instant your screen lights up — fastest millisecond reaction wins each round across 5 heats, and tapping early is a False Start!',
+    ],
+  },
   'score-keeper': {
     name: 'Score Keeper',
     emoji: '📝',
@@ -221,18 +234,26 @@ export default async function GamePage({ params }: PageProps) {
         <div className="flex gap-3 flex-wrap">
           {session ? (
             <>
-              <Link
-                href={params.slug === 'cashier' ? '/games/cashier/new' : `/room/new?game=${params.slug}&mode=local`}
-                className="px-6 py-3 bg-[var(--accent)] text-white font-bold rounded-xl hover:brightness-110 transition-all shadow-[0_2px_0_#b83208]"
-              >
-                New Game
-              </Link>
-              {params.slug !== 'cashier' && <Link
-                href={`/room/new?game=${params.slug}&mode=individual`}
-                className="px-6 py-3 bg-white text-[var(--text)] font-bold rounded-xl border-2 border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-all"
-              >
-                New Room (Share Room Code)
-              </Link>}
+              {params.slug !== 'tilesync' && (
+                <Link
+                  href={params.slug === 'cashier' ? '/games/cashier/new' : `/room/new?game=${params.slug}&mode=local`}
+                  className="px-6 py-3 bg-[var(--accent)] text-white font-bold rounded-xl hover:brightness-110 transition-all shadow-[0_2px_0_#b83208]"
+                >
+                  New Game
+                </Link>
+              )}
+              {params.slug !== 'cashier' && (
+                <Link
+                  href={`/room/new?game=${params.slug}&mode=individual`}
+                  className={
+                    params.slug === 'tilesync'
+                      ? 'px-6 py-3 bg-[var(--accent)] text-white font-bold rounded-xl hover:brightness-110 transition-all shadow-[0_2px_0_#b83208]'
+                      : 'px-6 py-3 bg-white text-[var(--text)] font-bold rounded-xl border-2 border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-all'
+                  }
+                >
+                  New Room (Share Room Code)
+                </Link>
+              )}
             </>
           ) : (
             <Link

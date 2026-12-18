@@ -29,6 +29,7 @@ export const GAME_CATEGORIES: GameCategory[] = [
       { name: '5 Second Rule', slug: '5-second-rule', emoji: '⏱️', desc: 'Name 3 things before time runs out', href: '/games/5-second-rule', modeLabel: 'Local · Share Code' },
       { name: 'Scrabble', slug: 'scrabble', emoji: '🔤', desc: 'Classic word-tile board game', href: '/games/scrabble', modeLabel: 'Local · Share Code' },
       { name: 'Bollywood Beats', slug: 'bollywood-beats', emoji: '🎵', desc: 'Act out Bollywood songs — no words!', href: '/games/bollywood-beats', modeLabel: 'Local · Share Code' },
+      { name: 'TileSync', slug: 'tilesync', emoji: '🧩', desc: 'Lay 2–16 phones flat on a table for 4 live multi-screen modes', href: '/games/tilesync', modeLabel: 'Share Code · 2–16' },
     ],
   },
   {

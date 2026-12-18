@@ -19,6 +19,7 @@ const GAME_NAMES: Record<string, string> = {
   taboo: 'Taboo',
   mafia: 'Mafia',
   spyfall: 'Spyfall',
+  tilesync: 'TileSync',
 }
 
 export default async function NewRoom({
@@ -28,7 +29,9 @@ export default async function NewRoom({
 }) {
   const gameSlug = searchParams.game
   if (gameSlug === 'cashier') redirect('/games/cashier/new')
-  const mode = searchParams.mode === 'local' ? 'local' : 'individual'
+  const mode = gameSlug === 'tilesync'
+    ? 'individual'
+    : (searchParams.mode === 'local' ? 'local' : 'individual')
 
   if (gameSlug && getKidsGame(gameSlug)) {
     redirect(`/games/${gameSlug}/play`)
