@@ -1,17 +1,19 @@
 'use client'
 import { useState } from 'react'
+import { buildRoomShareMessage } from '@/lib/share-text'
 
 export default function ShareCodeButtons({ code, gameName }: { code: string; gameName: string }) {
   const [copied, setCopied] = useState<'link' | 'code' | null>(null)
-  const text = `Join my ${gameName} room on Zuno! Room code: ${code}`
+
+  const getMessage = () => buildRoomShareMessage(gameName, code, window.location.href)
 
   const handleMessage = () => {
     const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent)
-    window.location.href = `sms:${isIOS ? '&' : '?'}body=${encodeURIComponent(text)}`
+    window.location.href = `sms:${isIOS ? '&' : '?'}body=${encodeURIComponent(getMessage())}`
   }
 
   const handleWhatsApp = () => {
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank')
+    window.open(`https://wa.me/?text=${encodeURIComponent(getMessage())}`, '_blank')
   }
 
   const copyText = async (value: string, kind: 'link' | 'code') => {

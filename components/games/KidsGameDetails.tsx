@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { KidsGame } from '@/lib/kids-games'
 import type { KidsSessionHistory } from '@/app/actions/kids-session'
+import ShareLinkButton from '@/components/ui/ShareLinkButton'
 
 export default function KidsGameDetails({ game, history }: { game: KidsGame; history: KidsSessionHistory }) {
   return (
@@ -22,6 +23,7 @@ export default function KidsGameDetails({ game, history }: { game: KidsGame; his
           >
             New Game
           </Link>
+          <ShareLinkButton title={`${game.name} — Zuno`} text={`Play ${game.name} on Zuno!`} />
           <Link
             href="/"
             className="px-6 py-3 bg-[var(--surface2)] text-[var(--text)] font-bold rounded-xl border-2 border-[var(--border)] hover:border-[var(--accent)] transition-all"

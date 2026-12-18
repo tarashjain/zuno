@@ -5,6 +5,14 @@ All notable changes to **Zuno** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 Every release updates `version` in `package.json`, which is displayed automatically in the global page footer.
 
+## [0.6.2] - 2026-12-18
+
+### Added
+- **Share Link Button on All Game Pages**: Added a reusable **🔗 Share Link** button (`components/ui/ShareLinkButton.tsx`) across every `/games/[slug]` page (including Word & Party, Card, Dice, Quick Tools, and Kids n Play games) to copy/share any game URL directly with friends.
+
+### Changed
+- **Room Invites Include Link + Code**: Updated `ShareCodeButtons` (`lib/share-text.ts`) so **Message (SMS)** and **WhatsApp** room invites include both the 6-digit room code and the clickable room link.
+
 ## [0.6.1] - 2026-12-18
 
 ### Fixed
