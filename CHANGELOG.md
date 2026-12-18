@@ -5,6 +5,11 @@ All notable changes to **Zuno** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 Every release updates `version` in `package.json`, which is displayed automatically in the global page footer.
 
+## [0.4.1] - 2026-12-18
+
+### Changed
+- **Numeric-Only Room Codes**: Updated `lib/room-code.ts` to generate strictly 6-digit numeric room codes (using `node:crypto` `randomInt`, no alphabetic characters) and set `inputMode="numeric"` on `/join` so mobile devices open the number keypad directly.
+
 ## [0.4.0] - 2026-12-18
 
 ### Added

@@ -258,3 +258,11 @@ test('next.config.js disables X-Powered-By and sets baseline security headers', 
     assert.ok(keys.has(expected), `Missing header: ${expected}`)
   }
 })
+
+test('generateRoomCode always produces strictly 6 numeric digits', () => {
+  const roomCode = loadTs('lib/room-code.ts')
+  for (let i = 0; i < 100; i++) {
+    const code = roomCode.generateRoomCode()
+    assert.match(code, /^\d{6}$/)
+  }
+})

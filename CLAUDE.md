@@ -170,7 +170,7 @@ npm run build
 - Check sign-in/sign-out flow
 
 ## Room Code Format
-Shareable rooms use a 6-character code that is **all letters** (e.g. `HKMPQR`, excluding ambiguous I/O) or **all digits** (e.g. `837294`, excluding ambiguous 0/1), chosen randomly per room and stored on `GameSession.code`. Never mixed alphanumeric. Generated in `lib/room-code.ts`. Shareable from the room lobby via Message (SMS) or WhatsApp buttons. Non-shareable records such as Cashier tables and saved Kids n Play results use UUID values instead.
+Shareable rooms use a 6-digit **numeric-only** code (e.g. `837294`), generated cryptographically in `lib/room-code.ts` and stored on `GameSession.code`. Shareable from the room lobby via Message (SMS) or WhatsApp buttons. Non-shareable records such as Cashier tables and saved Kids n Play results use UUID values instead.
 
 ## Scoring System
 - Games award points; stored in `Score` table

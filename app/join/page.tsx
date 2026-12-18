@@ -20,13 +20,15 @@ export default function JoinPage({
         <input
           type="text"
           name="code"
-          placeholder="e.g. HKMPQR or 837294"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          placeholder="e.g. 837294"
           required
           maxLength={6}
           autoFocus
           autoComplete="off"
           defaultValue={searchParams.code ?? ''}
-          className="p-4 text-center text-2xl tracking-[0.3em] uppercase border-2 border-[var(--border)] rounded-xl bg-[var(--paper)] font-extrabold outline-none focus:border-[var(--accent)] transition-colors"
+          className="p-4 text-center text-2xl tracking-[0.3em] border-2 border-[var(--border)] rounded-xl bg-[var(--paper)] font-extrabold outline-none focus:border-[var(--accent)] transition-colors"
         />
         <button
           type="submit"

@@ -30,7 +30,7 @@ reduced-motion preferences are respected. No sign-in is needed.
 
 ### Play Modes
 - **Local** (Pass & Play) — One device, players pass it around
-- **Share Code** — Remote play via room code, shareable by message or WhatsApp (all-letters e.g. `HKMPQR`, or all-digits e.g. `837294`)
+- **Share Code** — Remote play via 6-digit numeric room code (e.g. `837294`), shareable by message or WhatsApp
 
 Cashier is local only: one signed-in manager controls the table. Its records are
 saved in the database, require a connection to save, and have no automatic expiry.
