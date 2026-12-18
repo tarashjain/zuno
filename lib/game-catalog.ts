@@ -65,6 +65,7 @@ export const GAME_CATEGORIES: GameCategory[] = [
 export const QUICK_TOOLS: GameCatalogEntry[] = [
   { name: 'Score Keeper', slug: 'score-keeper', emoji: '📝', desc: 'Universal scorecard for any tabletop game', href: '/games/score-keeper', modeLabel: 'Local · Share Code' },
   { name: 'Tiny Decision', slug: 'tiny-decision', emoji: '🤔', desc: 'Weighted random picker for quick choices', href: '/tiny-decision', modeLabel: 'Instant Tool' },
+  { name: 'Buzzer', slug: 'buzzer', emoji: '🔔', desc: 'Host-led quiz buzzer for 2–40 players across 2–10 teams', href: '/games/buzzer', modeLabel: 'Share Code · 2–40' },
 ]
 
 // Navbar keeps Dice, Card, Word & Party, Kids n Play in its familiar top-bar order.

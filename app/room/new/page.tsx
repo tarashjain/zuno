@@ -20,6 +20,7 @@ const GAME_NAMES: Record<string, string> = {
   mafia: 'Mafia',
   spyfall: 'Spyfall',
   tilesync: 'TileSync',
+  buzzer: 'Buzzer',
 }
 
 export default async function NewRoom({
@@ -29,7 +30,7 @@ export default async function NewRoom({
 }) {
   const gameSlug = searchParams.game
   if (gameSlug === 'cashier') redirect('/games/cashier/new')
-  const mode = gameSlug === 'tilesync'
+  const mode = gameSlug === 'tilesync' || gameSlug === 'buzzer'
     ? 'individual'
     : (searchParams.mode === 'local' ? 'local' : 'individual')
 

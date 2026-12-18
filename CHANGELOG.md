@@ -5,6 +5,15 @@ All notable changes to **Zuno** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 Every release updates `version` in `package.json`, which is displayed automatically in the global page footer.
 
+## [0.6.0] - 2026-12-18
+
+### Added
+- **Buzzer (Host-Led Quiz & Trivia Buzzer)**: Added **Buzzer** (`slug: buzzer`, Share Code only, placed right beside **Tiny Decision** in the navbar and Quick Tools) supporting **1 Host + 2–40 players** across **2–10 custom teams** (teams only, no individual mode):
+  - **Flexible Team Assignment**: Host sets team count (`2`–`10`) and custom team names, can **Shuffle Evenly**, **Fill Unassigned**, or tap-to-move any player at any time; players can also **pick their own team** directly on their phone when enabled.
+  - **Fair Buzz Queue & Team Lockout**: Full-screen team-colored touch buzzers with clock-synced millisecond ordering, 1 buzz per team per question, Queue vs. First-Only modes, Web Audio chime + haptics, and Screen Wake Lock.
+  - **Host Judging, Undo & Live Leaderboards**: Instant **Correct**, **Wrong & Next** (locks out that team and promotes the next queued team), and **Wrong & Reopen** controls, manual team `+/−` score adjustments, 5-step **Undo**, collapsible individual player breakdown, and atomic score recording to game history.
+  - **Back to Lobby (Add Players)**: Host can return the room to `'lobby'` at any time to let more players join the same room (up to 40 players) while preserving existing teams and scores, then seamlessly resume.
+
 ## [0.5.0] - 2026-12-18
 
 ### Added

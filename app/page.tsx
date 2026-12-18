@@ -118,7 +118,7 @@ export default async function Home() {
               <span>Quick Tools</span>
             </h2>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             {QUICK_TOOLS.map(tool => (
               <Link
                 key={tool.slug}

@@ -60,6 +60,7 @@ async function main() {
     { name: 'Mafia', slug: 'mafia' },
     { name: 'Spyfall', slug: 'spyfall' },
     { name: 'TileSync', slug: 'tilesync' },
+    { name: 'Buzzer', slug: 'buzzer' },
   ]) {
     await prisma.game.upsert({ where: { slug: g.slug }, update: {}, create: g })
   }

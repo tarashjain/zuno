@@ -145,6 +145,15 @@ export default function Navbar() {
             <span>🤔</span>
             Tiny Decision
           </Link>
+          <Link
+            href="/games/buzzer"
+            onClick={() => setOpenCat(null)}
+            aria-current={pathname === '/games/buzzer' ? 'page' : undefined}
+            className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${pathname === '/games/buzzer' ? 'bg-[var(--surface2)] text-[var(--accent)]' : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface2)]'}`}
+          >
+            <span>🔔</span>
+            Buzzer
+          </Link>
         </div>
 
         {/* Desktop right side */}
@@ -308,6 +317,16 @@ export default function Navbar() {
           >
             <span>🤔</span>
             Tiny Decision
+          </Link>
+
+          <Link
+            href="/games/buzzer"
+            onClick={() => setMobileOpen(false)}
+            aria-current={pathname === '/games/buzzer' ? 'page' : undefined}
+            className={`flex items-center gap-2 px-3 py-3 rounded-xl font-semibold transition-colors ${pathname === '/games/buzzer' ? 'bg-[var(--surface2)] text-[var(--accent)]' : 'hover:bg-[var(--surface2)]'}`}
+          >
+            <span>🔔</span>
+            Buzzer
           </Link>
 
           <div className="border-t border-[var(--border)] my-3" />

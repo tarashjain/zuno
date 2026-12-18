@@ -125,7 +125,7 @@ export default async function GameRoom({ params }: { params: { id: string } }) {
       ? 4
       : session.game.slug === 'spyfall'
         ? 3
-        : session.game.slug === 'tilesync'
+        : session.game.slug === 'tilesync' || session.game.slug === 'buzzer'
           ? 2
           : 1
 

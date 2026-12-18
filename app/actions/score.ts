@@ -16,6 +16,7 @@ const GAME_MIN_PLAYERS: Record<string, number> = {
   taboo: 4,
   spyfall: 3,
   tilesync: 2,
+  buzzer: 2,
 }
 
 function isSameEmail(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -100,12 +101,19 @@ export async function joinSession(
 
   const room = await prisma.gameSession.findUnique({
     where: { id: sessionId },
-    select: { status: true, mode: true, hostEmail: true, _count: { select: { players: true } } },
+    select: {
+      status: true,
+      mode: true,
+      hostEmail: true,
+      game: { select: { slug: true } },
+      _count: { select: { players: true } },
+    },
   })
   if (!room) return { ok: false, reason: 'Room not found.' }
   if (room.status !== 'lobby') return { ok: false, reason: 'This game has already started.' }
-  if ((room._count?.players ?? 0) >= MAX_ROOM_PLAYERS) {
-    return { ok: false, reason: `This room already has the maximum of ${MAX_ROOM_PLAYERS} players.` }
+  const maxPlayers = room.game?.slug === 'buzzer' ? 40 : MAX_ROOM_PLAYERS
+  if ((room._count?.players ?? 0) >= maxPlayers) {
+    return { ok: false, reason: `This room already has the maximum of ${maxPlayers} players.` }
   }
 
   if (room.mode === 'local') {

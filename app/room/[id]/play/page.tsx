@@ -15,6 +15,7 @@ import TabooBoard from '@/components/games/TabooBoard'
 import MafiaBoard from '@/components/games/MafiaBoard'
 import SpyfallBoard from '@/components/games/SpyfallBoard'
 import TileSyncBoard from '@/components/games/TileSyncBoard'
+import BuzzerBoard from '@/components/games/BuzzerBoard'
 import { resolveRoomActor } from '@/lib/room-auth'
 import { roomHasExpired } from '@/lib/room-expiry'
 import PlayerRecovery from '@/components/room/PlayerRecovery'
@@ -37,6 +38,7 @@ const GameComponents: Record<string, React.ElementType> = {
   mafia: MafiaBoard,
   spyfall: SpyfallBoard,
   tilesync: TileSyncBoard,
+  buzzer: BuzzerBoard,
 }
 
 export default async function PlayGame({ params }: { params: { id: string } }) {

@@ -191,6 +191,18 @@ const GAME_INFO: Record<string, { name: string; emoji: string; description: stri
       'Keep playing rounds for whatever game you’re scoring — the leaderboard always shows the current totals',
     ],
   },
+  buzzer: {
+    name: 'Buzzer',
+    emoji: '🔔',
+    description: 'Host-led quiz & trivia buzzer for 2–40 players across 2–10 custom teams.',
+    rules: [
+      'Share Code only (1 Host + 2–40 players): the host creates a room and shares the 6-digit code — guests join on their own phone without an account.',
+      'Choose 2 to 10 teams and customize team names. Teams can be auto-balanced or assigned by the host, and players can also pick their own team right from their phone.',
+      'The host opens the buzzer for each question; players tap their full-screen team buzzer with fair reaction-time ordering and an ordered queue.',
+      'Judge each buzz as Correct (awards points), Wrong & Next (locks out that team and advances to the next team in the queue), or Wrong & Reopen — with 5-step Undo.',
+      'Need to add more players mid-session? Tap Back to Lobby to add players in the same room while keeping your teams and scores intact.',
+    ],
+  },
 }
 
 interface PageProps {
@@ -279,7 +291,7 @@ export default async function GamePage({ params }: PageProps) {
         <div className="flex gap-3 flex-wrap">
           {session ? (
             <>
-              {params.slug !== 'tilesync' && (
+              {params.slug !== 'tilesync' && params.slug !== 'buzzer' && (
                 <Link
                   href={params.slug === 'cashier' ? '/games/cashier/new' : `/room/new?game=${params.slug}&mode=local`}
                   className="px-6 py-3 bg-[var(--accent)] text-white font-bold rounded-xl hover:brightness-110 transition-all shadow-[0_2px_0_#b83208]"
@@ -291,7 +303,7 @@ export default async function GamePage({ params }: PageProps) {
                 <Link
                   href={`/room/new?game=${params.slug}&mode=individual`}
                   className={
-                    params.slug === 'tilesync'
+                    params.slug === 'tilesync' || params.slug === 'buzzer'
                       ? 'px-6 py-3 bg-[var(--accent)] text-white font-bold rounded-xl hover:brightness-110 transition-all shadow-[0_2px_0_#b83208]'
                       : 'px-6 py-3 bg-white text-[var(--text)] font-bold rounded-xl border-2 border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-all'
                   }
