@@ -131,6 +131,10 @@ npm run dev
 
 ## Preferences & Conventions
 
+### Communication — Ask Questions, Do Not Assume
+- **Always ask clarifying questions before making assumptions** whenever requirements, scope, affected games/modes, edge cases, or UX behavior are ambiguous or underspecified.
+- Do not guess intended behavior or silently start editing when multiple valid interpretations exist — confirm with the user first, then implement.
+
 ### Code Style
 - Prefer functional components + hooks
 - Use TypeScript types for game state
@@ -180,11 +184,12 @@ Shareable rooms use a 6-digit **numeric-only** code (e.g. `837294`), generated c
 
 ## Scope to Establish Before Working
 
-Use the request and existing code to establish these points; ask only when information is missing.
-1. Which game or feature are you fixing/adding?
+**Ask questions — do not assume.** Confirm any unclear requirements with the user before writing code:
+1. Which game(s) or feature(s) are affected?
 2. Is it a rules issue, UI issue, or sync issue?
-3. Does it affect local (single-device) or share-code (remote) mode?
-4. Need to modify database schema?
+3. Does it affect local (single-device), share-code (remote), or both modes?
+4. Are there specific role, permission, or edge-case rules to enforce?
+5. Need to modify database schema?
 
 ---
-**Last updated**: 2026-12-10
+**Last updated**: 2026-12-18
