@@ -11,6 +11,12 @@ import { createPlayerTokenSigner, readPlayerToken, PLAYER_TOKEN_MAX_AGE } from '
 const MAX_NOTE_LENGTH = 200
 const MAX_ROUND_ENTRIES = 100
 const MAX_ROOM_PLAYERS = 30
+const GAME_MIN_PLAYERS: Record<string, number> = {
+  mafia: 4,
+  taboo: 4,
+  spyfall: 3,
+  tilesync: 2,
+}
 
 function isSameEmail(a: string | null | undefined, b: string | null | undefined): boolean {
   return !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
@@ -191,6 +197,7 @@ export async function startSession(sessionId: string): Promise<{ ok: boolean; re
         status: true,
         mode: true,
         hostEmail: true,
+        game: { select: { slug: true } },
         players: { select: { id: true, ready: true } },
       },
     }),
@@ -204,8 +211,15 @@ export async function startSession(sessionId: string): Promise<{ ok: boolean; re
 
   if (gameSession.status !== 'lobby') return { ok: false, reason: 'This game has already started or ended.' }
 
-  if (gameSession.players.length === 0) {
-    return { ok: false, reason: 'Add at least one player first.' }
+  const minPlayers = GAME_MIN_PLAYERS[gameSession.game?.slug ?? ''] ?? 1
+  if (gameSession.players.length < minPlayers) {
+    return {
+      ok: false,
+      reason:
+        minPlayers === 1
+          ? 'Add at least one player first.'
+          : `Add at least ${minPlayers} players before starting.`,
+    }
   }
 
   if (gameSession.mode === 'individual' && !gameSession.players.every(p => p.ready)) {

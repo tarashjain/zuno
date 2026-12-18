@@ -231,6 +231,51 @@ export default async function GamePage({ params }: PageProps) {
         </div>
 
         {/* Action buttons */}
+        {params.slug === 'mafia' && session ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-2">
+            <Link
+              href="/room/new?game=mafia&mode=individual"
+              className="group bg-white border-2 border-[var(--accent)] rounded-2xl p-5 hover:bg-[var(--cream)] transition-all flex flex-col justify-between gap-2 shadow-sm"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="text-2xl">📱</span>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[var(--accent)] text-white">
+                    Share Room Code
+                  </span>
+                </div>
+                <h2 className="font-black text-lg text-[var(--ink)]">Multi-Phone Room</h2>
+                <p className="text-xs font-semibold text-[var(--muted)] mt-1 leading-relaxed">
+                  Everyone joins on their own phone. Private roles, sequential night turns with neutral waiting screens, and secret-ballot voting.
+                </p>
+              </div>
+              <span className="text-xs font-extrabold text-[var(--accent)] mt-1">
+                Create Multi-Phone Room →
+              </span>
+            </Link>
+
+            <Link
+              href="/room/new?game=mafia&mode=local"
+              className="group bg-white border-2 border-[var(--border)] rounded-2xl p-5 hover:border-[var(--accent)] hover:bg-[var(--cream)] transition-all flex flex-col justify-between gap-2"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="text-2xl">🎙️</span>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[var(--surface2)] border border-[var(--border)] text-[var(--muted)]">
+                    One Phone · Pass-Around
+                  </span>
+                </div>
+                <h2 className="font-black text-lg text-[var(--ink)]">GM-Led Table</h2>
+                <p className="text-xs font-semibold text-[var(--muted)] mt-1 leading-relaxed">
+                  One Game Master runs the room on one phone: pass-around role reveals, read-aloud scripts, instant Detective signals, and one-tap Undo.
+                </p>
+              </div>
+              <span className="text-xs font-extrabold text-[var(--accent)] mt-1">
+                Start GM-Led Table →
+              </span>
+            </Link>
+          </div>
+        ) : (
         <div className="flex gap-3 flex-wrap">
           {session ? (
             <>
@@ -270,6 +315,7 @@ export default async function GamePage({ params }: PageProps) {
             Back
           </Link>
         </div>
+        )}
       </div>
 
       {/* Rules */}

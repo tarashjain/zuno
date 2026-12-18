@@ -5,6 +5,14 @@ All notable changes to **Zuno** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 Every release updates `version` in `package.json`, which is displayed automatically in the global page footer.
 
+## [0.5.0] - 2026-12-18
+
+### Added
+- **Mafia Unified Spec Overhaul (Mode A Multi-Phone + Mode B GM-Led)**:
+  - **Shared Core**: Clear Multi-Phone vs. GM-Led mode picker on `/games/mafia`; balanced role composition defaults (fixing 15-player Mafia count), custom role adjuster + validation, and house-rule settings (Doctor self-save, repeat-save lock, reveal-on-death, tie/revote rule, discussion timer, dim anti-peek role card, and full/brief narration toggle); lobby start minimum enforcement + Back to Lobby recovery so rooms cannot be bricked; **Copy Link** & **Copy Code** buttons in room lobbies; inline **Summary Confirm** before Night/Day resolution; multi-step **Undo** (`undoLastMafiaAction`); match event log recap; and non-repeating story rotation across Play Again.
+  - **Mode B (GM-Led One Phone)**: Pass-around reveal flow with `✓ Viewed` tracking and re-check confirmation; fast name-button Night & Day entry (replacing dropdowns) with refresh-safe mid-night drafts; live GM Detective thumbs-up/down verdict card (`recordLocalDetectiveCheck`); and double-confirmed GM Roster & Log view.
+  - **Mode A (Multi-Phone)**: Sequential night turns (`mafia → doctor → detective → ready`) with identical dim neutral waiting screens (anti-tell), fellow-Mafia pick coordination, secret-ballot voting (changeable until close) with tie revote support, dead-player spectator banner, mid-game disconnect kick, and host transfer / disconnect host takeover (`transferMafiaHost` / `claimMafiaHost`).
+
 ## [0.4.1] - 2026-12-18
 
 ### Changed

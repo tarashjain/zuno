@@ -120,6 +120,15 @@ export default async function GameRoom({ params }: { params: { id: string } }) {
     ? viewerSession?.user?.name ?? undefined
     : undefined
 
+  const minPlayers =
+    session.game.slug === 'mafia' || session.game.slug === 'taboo'
+      ? 4
+      : session.game.slug === 'spyfall'
+        ? 3
+        : session.game.slug === 'tilesync'
+          ? 2
+          : 1
+
   return (
     <main className="max-w-2xl mx-auto p-6 md:p-10">
       {/* Header */}
@@ -174,6 +183,7 @@ export default async function GameRoom({ params }: { params: { id: string } }) {
         initialPlayers={session.players.map(p => ({ id: p.id, guestName: p.guestName, ready: p.ready }))}
         initialMyPlayerId={myPlayerId}
         defaultGuestName={defaultGuestName}
+        minPlayers={minPlayers}
       />
     </main>
   )

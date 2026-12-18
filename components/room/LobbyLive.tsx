@@ -16,6 +16,7 @@ export default function LobbyLive({
   initialPlayers,
   initialMyPlayerId,
   defaultGuestName,
+  minPlayers = 1,
 }: {
   sessionId: string
   mode: string
@@ -24,6 +25,7 @@ export default function LobbyLive({
   initialPlayers: PlayerDTO[]
   initialMyPlayerId: number | null
   defaultGuestName?: string
+  minPlayers?: number
 }) {
   const router = useRouter()
   const [status, setStatus] = useState(initialStatus)
@@ -136,7 +138,8 @@ export default function LobbyLive({
 
   const me = players.find(p => p.id === myPlayerId)
   const allReady = players.length > 0 && players.every(p => p.ready)
-  const canStart = players.length > 0 && (isLocal || allReady)
+  const hasEnoughPlayers = players.length >= minPlayers
+  const canStart = hasEnoughPlayers && (isLocal || allReady)
 
   return (
     <>
@@ -243,7 +246,12 @@ export default function LobbyLive({
               >
                 Start Game →
               </button>
-              {!isLocal && players.length > 0 && !allReady && (
+              {!hasEnoughPlayers && (
+                <p className="text-xs font-bold text-amber-700 mt-2 text-center">
+                  Add at least {minPlayers} players to start ({minPlayers - players.length} more needed).
+                </p>
+              )}
+              {hasEnoughPlayers && !isLocal && !allReady && (
                 <p className="text-xs font-semibold text-[var(--muted)] mt-2 text-center">
                   Waiting for everyone to be ready…
                 </p>
