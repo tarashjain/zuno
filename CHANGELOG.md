@@ -5,6 +5,15 @@ All notable changes to **Zuno** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 Every release updates `version` in `package.json`, which is displayed automatically in the global page footer.
 
+## [0.6.3] - 2026-12-19
+
+### Fixed
+- **TileSync Rush Mode 2-Tile Layout, Tap Reliability & Scoring**:
+  - Switched Rush Mode from 4 tiles to **2 large side-by-side tiles (Left & Right)** per phone and prevented overlapping spawns on the same `(phone, slot)` with a `220ms` clear gap so tiles always pop cleanly on tap.
+  - Added synchronous single-fire tap handling (`onPointerDown` + `onClick` fallback) with immediate per-slot `+1` / `💀 -1` pop feedback and automatic transient retry so taps never silently fail on mobile browsers.
+  - Replaced blind `boardState` overwrites in `claimRushTarget` with an atomic Compare-And-Swap (`updateMany`) retry loop plus monotonic `revision` guards in `TileSyncBoard`, eliminating dropped taps and reverted scores when multiple phones tap simultaneously.
+  - Simplified Rush Mode scoring to a clear flat **`+1` pt** per valid color tap and **`-1` pt** for `💀` bomb taps on that phone's owner (removing hidden streak bonus discrepancies), and shortened Rush Mode rounds from 90s to **60s**.
+
 ## [0.6.2] - 2026-12-18
 
 ### Added

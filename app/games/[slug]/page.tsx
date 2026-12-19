@@ -175,7 +175,7 @@ const GAME_INFO: Record<string, { name: string; emoji: string; description: stri
     rules: [
       'Share Code only (2–16 players): the host creates a room and everyone joins on their own phone with the room code — no guest account needed.',
       'Each phone is assigned a unique Color & Icon. Lay all phones flat on the table facing up.',
-      '⚡ Rush Mode: Race for 90 seconds to tap YOUR color & icon as targets flash across any phone on the table (+10 pts + streak). Never tap opponents’ colors (they get the points!) and dodge 💀 bombs (-10 pts).',
+      '⚡ Rush Mode: Race for 60 seconds across 2 side-by-side tiles per phone to tap YOUR color & icon (+1 pt). Avoid tapping opponents’ colors (they get the point!) and dodge 💀 bombs (-1 pt).',
       '🔁 Echo Mode: Watch the glowing pulse hop from phone to phone, then tap each phone back in the exact sequence. The sequence grows every round — 3 team lives.',
       '🤝 Hold Mode: Co-op challenge where everyone presses and holds their assigned color until each ring closes completely, scaling up to cross-table and multi-hand holds.',
       '⚔️ Duel Mode: Wait through a tense pause and tap the instant your screen lights up — fastest millisecond reaction wins each round across 5 heats, and tapping early is a False Start!',

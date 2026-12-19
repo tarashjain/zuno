@@ -13,7 +13,9 @@ export type TileIdentity = {
 
 export const TILESYNC_MIN_PLAYERS = 2
 export const TILESYNC_MAX_PLAYERS = 16
-export const RUSH_DURATION_MS = 90_000
+export const RUSH_DURATION_MS = 60_000
+export const RUSH_SLOT_COUNT = 2
+export const RUSH_SLOT_GAP_MS = 220
 export const COUNTDOWN_MS = 3_000
 export const DUEL_TOTAL_ROUNDS = 5
 export const HOLD_TOTAL_STAGES = 6
@@ -46,9 +48,9 @@ export const TILESYNC_MODES: Record<
   rush: {
     name: 'Rush Mode',
     emoji: '⚡',
-    badge: '90s Race',
+    badge: '60s Race',
     tagline: 'Race across every phone on the table to tap your own color & icon!',
-    rules: 'Tap YOUR color & icon on any phone (+10 pts + streak). Never tap opponents’ colors (you give them points!) and dodge 💀 bombs (-10 pts).',
+    rules: 'Tap YOUR color & icon on any phone (+1 pt). Avoid tapping opponents’ colors (they get the point!) and dodge 💀 bombs (-1 pt).',
   },
   echo: {
     name: 'Echo Mode',
@@ -85,7 +87,7 @@ export type RushTarget = {
   ownerPlayerId: number
   spawnOffsetMs: number
   durationMs: number
-  slot: number // 0..3
+  slot: 0 | 1 // 0 = Left tile, 1 = Right tile
   isHazard?: boolean
 }
 
@@ -112,6 +114,7 @@ export type DuelSubmission = {
 export type TileSyncPublic = {
   kind: 'tilesync'
   stateKey: string
+  revision?: number
   mode: TileSyncMode
   phase: TileSyncPhase
   round: number
@@ -176,13 +179,15 @@ export function generateRushSchedule(playerIds: number[], seed: number): RushTar
   const rng = createSeededRng(seed)
   const targets: RushTarget[] = []
   const count = playerIds.length
-  const waveIntervalMs = Math.max(950, 1750 - count * 55)
-  const activePerWave = Math.min(count, Math.max(2, Math.ceil(count * 0.75)))
+  const waveIntervalMs = Math.max(850, 1450 - count * 40)
+  const activePerWave = Math.min(count, Math.max(2, Math.ceil(count * 0.85)))
+  // Track when each (phone, slot) becomes free so two targets NEVER stack on the same tile
+  const slotFreeAt = new Map<string, number>()
 
   let id = 1
   for (let t = 400; t < RUSH_DURATION_MS - 1800; t += waveIntervalMs) {
     const progress = t / RUSH_DURATION_MS
-    const durationMs = Math.round(2700 - progress * 850) // 2.7s -> 1.85s
+    const durationMs = Math.round(2500 - progress * 750) // 2.5s -> 1.75s
     const usedPhones = new Set<number>()
 
     for (let i = 0; i < activePerWave; i++) {
@@ -191,20 +196,32 @@ export function generateRushSchedule(playerIds: number[], seed: number): RushTar
       if (usedPhones.has(phonePlayerId)) continue
       usedPhones.add(phonePlayerId)
 
+      const spawnOffsetMs = t + Math.floor(rng() * 260)
+      const freeSlots: (0 | 1)[] = []
+      for (const s of [0, 1] as const) {
+        const freeAt = slotFreeAt.get(`${phonePlayerId}:${s}`) ?? 0
+        if (freeAt <= spawnOffsetMs - RUSH_SLOT_GAP_MS) {
+          freeSlots.push(s)
+        }
+      }
+      if (freeSlots.length === 0) continue
+
+      const slot = freeSlots.length === 1 ? freeSlots[0] : freeSlots[Math.floor(rng() * 2)]
+      slotFreeAt.set(`${phonePlayerId}:${slot}`, spawnOffsetMs + durationMs)
+
       const isHazard = progress > 0.15 && rng() < 0.14
       // 75% chance to appear on another player's phone to force reaching across the table!
       let ownerIdx = Math.floor(rng() * count)
       if (count > 1 && ownerIdx === phoneIdx && rng() < 0.75) {
         ownerIdx = (ownerIdx + 1 + Math.floor(rng() * (count - 1))) % count
       }
-      const jitter = Math.floor(rng() * 350)
       targets.push({
         id: id++,
         phonePlayerId,
         ownerPlayerId: playerIds[ownerIdx],
-        spawnOffsetMs: t + jitter,
+        spawnOffsetMs,
         durationMs,
-        slot: Math.floor(rng() * 4),
+        slot,
         isHazard: isHazard || undefined,
       })
     }

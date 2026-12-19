@@ -18,6 +18,26 @@ test('TileSync engine has 16 unique identities, validates player count, and gene
   assert.ok(rushA.length >= 20)
   assert.equal(JSON.stringify(rushA), JSON.stringify(rushB))
 
+  // Rush Mode uses strictly 2 slots (0 & 1) and never overlaps targets on the same (phone, slot)
+  const byPhoneSlot = new Map()
+  for (const t of rushA) {
+    assert.ok(t.slot === 0 || t.slot === 1, `unexpected slot ${t.slot}`)
+    const key = `${t.phonePlayerId}:${t.slot}`
+    const list = byPhoneSlot.get(key) ?? []
+    list.push(t)
+    byPhoneSlot.set(key, list)
+  }
+  for (const [, list] of byPhoneSlot) {
+    list.sort((a, b) => a.spawnOffsetMs - b.spawnOffsetMs)
+    for (let i = 1; i < list.length; i++) {
+      const prevEnd = list[i - 1].spawnOffsetMs + list[i - 1].durationMs
+      assert.ok(
+        list[i].spawnOffsetMs >= prevEnd + tileSyncLib.RUSH_SLOT_GAP_MS,
+        'overlapping targets on same phone slot'
+      )
+    }
+  }
+
   const echo = tileSyncLib.generateEchoSequence([1, 2, 3], 1, 99)
   assert.equal(echo.steps.length, 3)
   assert.ok(echo.inputStartOffsetMs > echo.steps[2].litOffsetMs)
@@ -69,6 +89,15 @@ function makeTileSyncHarness(mode = 'individual') {
           store.boardState = data.boardState
           return { id: 'room' }
         },
+        updateMany: async ({ where, data }) => {
+          if (where?.boardState?.equals !== undefined) {
+            if (JSON.stringify(store.boardState) !== JSON.stringify(where.boardState.equals)) {
+              return { count: 0 }
+            }
+          }
+          store.boardState = data.boardState
+          return { count: 1 }
+        },
       },
       score: {
         createMany: async ({ data }) => {
@@ -88,20 +117,41 @@ test('TileSync enforces Share Code only and runs Rush, Echo, Hold, and Duel flow
   const localHarness = makeTileSyncHarness('local')
   await assert.rejects(localHarness.actions.startTileSyncMatch('room', 'rush'), /Share Code/)
 
-  // 2. Rush Mode: claim target scores owner, prevents double-claim, records scores on finish
+  // 2. Rush Mode: flat +1 per color tap, -1 on bomb, prevents double-claim, CAS retry preserves concurrent taps
   const rushH = makeTileSyncHarness('individual')
   const rushState = await rushH.actions.startTileSyncMatch('room', 'rush')
   assert.equal(rushState.mode, 'rush')
   assert.equal(rushState.phase, 'playing')
-  const firstNormal = rushState.rushTargets.find(t => !t.isHazard)
-  assert.ok(firstNormal)
+  const normalTargets = rushState.rushTargets.filter(t => !t.isHazard)
+  const firstNormal = normalTargets[0]
+  const secondNormal = normalTargets.find(t => t.id !== firstNormal.id)
+  const firstHazard = rushState.rushTargets.find(t => t.isHazard)
+  assert.ok(firstNormal && secondNormal && firstHazard)
 
   rushH.store.actor = { playerId: firstNormal.phonePlayerId, isHost: false, room: { status: 'active', mode: 'individual', game: { slug: 'tilesync' } } }
   const afterClaim = await rushH.actions.claimRushTarget('room', firstNormal.id)
-  assert.equal(afterClaim.scores[String(firstNormal.ownerPlayerId)], 10)
+  assert.equal(afterClaim.scores[String(firstNormal.ownerPlayerId)], 1)
   // Duplicate claim is a safe no-op
   const afterDup = await rushH.actions.claimRushTarget('room', firstNormal.id)
-  assert.equal(afterDup.scores[String(firstNormal.ownerPlayerId)], 10)
+  assert.equal(afterDup.scores[String(firstNormal.ownerPlayerId)], 1)
+
+  // Concurrent claims across two targets preserve both scores via atomic CAS retry
+  rushH.store.actor = { playerId: 1, isHost: true, room: { status: 'active', mode: 'individual', game: { slug: 'tilesync' } } }
+  const thirdNormal = normalTargets.find(t => t.id !== firstNormal.id && t.id !== secondNormal.id)
+  assert.ok(thirdNormal)
+  await Promise.all([
+    rushH.actions.claimRushTarget('room', secondNormal.id),
+    rushH.actions.claimRushTarget('room', thirdNormal.id),
+  ])
+  assert.ok(rushH.store.boardState.rushClaimed[String(secondNormal.id)])
+  assert.ok(rushH.store.boardState.rushClaimed[String(thirdNormal.id)])
+  const totalNormalPts = Object.values(rushH.store.boardState.scores).reduce((s, n) => s + n, 0)
+  assert.equal(totalNormalPts, 3)
+
+  // Bomb deducts 1 from phone owner (clamped at 0)
+  const preBombScore = rushH.store.boardState.scores[String(firstHazard.phonePlayerId)] ?? 0
+  const afterBomb = await rushH.actions.claimRushTarget('room', firstHazard.id)
+  assert.equal(afterBomb.scores[String(firstHazard.phonePlayerId)], Math.max(0, preBombScore - 1))
 
   rushH.store.actor = { playerId: 1, isHost: true, room: { status: 'active', mode: 'individual', game: { slug: 'tilesync' } } }
   const finishedRush = await rushH.actions.finishRushMatch('room')

@@ -98,7 +98,19 @@ export default function TileSyncBoard({
         const boardKey = JSON.stringify({ b: data.boardState, p: data.players })
         if (boardKey === lastPayloadRef.current) return
         lastPayloadRef.current = boardKey
-        setBoardState(data.boardState?.kind === 'tilesync' ? data.boardState : null)
+        const incoming = data.boardState?.kind === 'tilesync' ? (data.boardState as TileSyncPublic) : null
+        setBoardState(prev => {
+          if (
+            prev &&
+            incoming &&
+            prev.startAtMs === incoming.startAtMs &&
+            prev.mode === incoming.mode &&
+            (incoming.revision ?? 0) < (prev.revision ?? 0)
+          ) {
+            return prev
+          }
+          return incoming
+        })
         if (Array.isArray(data.players)) setPlayers(data.players)
       } catch {
         // transient network error or abort
@@ -141,7 +153,18 @@ export default function TileSyncBoard({
 
   const handleStateUpdate = useCallback((next: TileSyncPublic | null) => {
     lastPayloadRef.current = null
-    setBoardState(next)
+    setBoardState(prev => {
+      if (
+        prev &&
+        next &&
+        prev.startAtMs === next.startAtMs &&
+        prev.mode === next.mode &&
+        (next.revision ?? 0) < (prev.revision ?? 0)
+      ) {
+        return prev
+      }
+      return next
+    })
   }, [])
 
   const runAction = async (fn: () => Promise<TileSyncPublic | null>) => {

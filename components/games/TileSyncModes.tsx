@@ -95,11 +95,16 @@ export function RushSurface({
   onError: (msg: string) => void
 }) {
   const [localClaimed, setLocalClaimed] = useState<Record<number, boolean>>({})
+  const [slotPop, setSlotPop] = useState<Record<number, { text: string; bad: boolean; seq: number } | null>>({})
   const [flash, setFlash] = useState<{ text: string; bad: boolean } | null>(null)
+  const claimedIdsRef = useRef<Set<number>>(new Set())
+  const popSeqRef = useRef(0)
   const finishedRef = useRef(false)
 
   useEffect(() => {
     setLocalClaimed({})
+    setSlotPop({})
+    claimedIdsRef.current = new Set()
     finishedRef.current = false
   }, [state.startAtMs])
 
@@ -135,26 +140,41 @@ export function RushSurface({
     return <CountdownOverlay secondsLeft={Math.ceil(-elapsedMs / 1000)} />
   }
 
-  const handleTap = async (targetId: number, ownerPlayerId: number, isHazard?: boolean) => {
+  const handleTap = async (targetId: number, slot: number, ownerPlayerId: number, isHazard?: boolean) => {
+    // Synchronous guard ensures instant single-fire across pointerdown + click on every mobile browser
+    if (claimedIdsRef.current.has(targetId)) return
+    claimedIdsRef.current.add(targetId)
     setLocalClaimed(prev => ({ ...prev, [targetId]: true }))
+
     const owner = findAssignment(state.assignments, ownerPlayerId)
     const idMeta = getIdentity(owner?.identityIndex ?? 0)
+    const seq = ++popSeqRef.current
     if (isHazard) {
       playSynthTone(140, 220, muted, 'sawtooth')
       pulseVibrate([60, 40, 60])
-      setFlash({ text: '💀 BOMB! -10', bad: true })
+      setSlotPop(prev => ({ ...prev, [slot]: { text: '💀 -1', bad: true, seq } }))
+      setFlash({ text: '💀 BOMB! -1 pt', bad: true })
     } else {
       playSynthTone(idMeta.freq, 130, muted, 'triangle')
       pulseVibrate(25)
-      setFlash({ text: `${idMeta.symbol} +10 for ${owner?.guestName ?? idMeta.name}!`, bad: false })
+      setSlotPop(prev => ({ ...prev, [slot]: { text: `${idMeta.symbol} +1`, bad: false, seq } }))
+      setFlash({ text: `${idMeta.symbol} +1 for ${owner?.guestName ?? idMeta.name}!`, bad: false })
     }
+    setTimeout(() => {
+      setSlotPop(prev => (prev[slot]?.seq === seq ? { ...prev, [slot]: null } : prev))
+    }, 380)
     setTimeout(() => setFlash(null), 650)
 
     try {
       const updated = await claimRushTarget(sessionId, targetId)
       onState(updated)
-    } catch (e) {
-      onError(e instanceof Error ? e.message : 'Could not record tap.')
+    } catch {
+      try {
+        const retried = await claimRushTarget(sessionId, targetId)
+        onState(retried)
+      } catch (e) {
+        onError(e instanceof Error ? e.message : 'Could not record tap.')
+      }
     }
   }
 
@@ -163,7 +183,7 @@ export function RushSurface({
   const remSecs = secs % 60
 
   return (
-    <div className="space-y-3 select-none touch-none">
+    <div className="space-y-3 select-none">
       <div className="flex items-center justify-between bg-[var(--ink)] text-[var(--paper)] rounded-2xl px-4 py-3">
         <span className="text-xs font-extrabold uppercase tracking-widest opacity-80">⚡ Rush Mode</span>
         <span className={`text-2xl font-mono font-black tabular-nums ${secs <= 10 ? 'text-red-400 animate-pulse' : 'text-[var(--accent)]'}`}>
@@ -181,18 +201,36 @@ export function RushSurface({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 min-h-[340px]">
-        {[0, 1, 2, 3].map(slot => {
+      {/* 2 side-by-side Rush tiles (Left & Right) */}
+      <div className="grid grid-cols-2 gap-3 min-h-[280px] sm:min-h-[320px]">
+        {[0, 1].map(slot => {
           const target = activeTargets.find(t => t.slot === slot)
+          const pop = slotPop[slot]
           if (!target) {
             return (
               <div
                 key={slot}
-                className="rounded-3xl border-2 border-dashed border-[var(--border)] bg-[var(--surface2)]/60 flex items-center justify-center min-h-[160px]"
+                className={`rounded-3xl border-2 border-dashed flex flex-col items-center justify-center min-h-[280px] sm:min-h-[320px] transition-colors ${
+                  pop
+                    ? pop.bad
+                      ? 'border-red-400 bg-red-50'
+                      : 'border-emerald-400 bg-emerald-50'
+                    : 'border-[var(--border)] bg-[var(--surface2)]/60'
+                }`}
               >
-                <span className="text-xs font-bold uppercase tracking-widest text-[var(--muted)] opacity-50">
-                  Ready
-                </span>
+                {pop ? (
+                  <span
+                    className={`text-3xl sm:text-4xl font-black animate-bounce ${
+                      pop.bad ? 'text-red-600' : 'text-emerald-700'
+                    }`}
+                  >
+                    {pop.text}
+                  </span>
+                ) : (
+                  <span className="text-xs font-bold uppercase tracking-widest text-[var(--muted)] opacity-50">
+                    Ready
+                  </span>
+                )}
               </div>
             )
           }
@@ -207,21 +245,26 @@ export function RushSurface({
             <button
               key={target.id}
               type="button"
-              onPointerDown={() => void handleTap(target.id, target.ownerPlayerId, target.isHazard)}
+              onPointerDown={e => {
+                e.preventDefault()
+                void handleTap(target.id, slot, target.ownerPlayerId, target.isHazard)
+              }}
+              onClick={() => void handleTap(target.id, slot, target.ownerPlayerId, target.isHazard)}
               style={{
                 backgroundColor: target.isHazard ? '#111827' : idMeta.bg,
                 color: target.isHazard ? '#f87171' : idMeta.text,
                 borderColor: target.isHazard ? '#ef4444' : idMeta.ring,
+                touchAction: 'manipulation',
               }}
-              className="relative overflow-hidden rounded-3xl border-4 min-h-[160px] flex flex-col items-center justify-center p-3 shadow-lg active:scale-95 transition-transform touch-none select-none"
+              className="relative overflow-hidden rounded-3xl border-4 min-h-[280px] sm:min-h-[320px] flex flex-col items-center justify-center p-4 shadow-lg active:scale-95 transition-transform select-none cursor-pointer"
             >
-              <span className="text-5xl sm:text-6xl leading-none font-black">
+              <span className="text-6xl sm:text-7xl leading-none font-black">
                 {target.isHazard ? '💀' : idMeta.symbol}
               </span>
-              <span className="text-xs font-extrabold uppercase tracking-wider mt-2 truncate max-w-full">
+              <span className="text-sm font-extrabold uppercase tracking-wider mt-3 truncate max-w-full">
                 {target.isHazard ? 'DON’T TAP!' : (owner?.guestName ?? idMeta.name)}
               </span>
-              <div className="absolute bottom-0 left-0 right-0 h-2 bg-black/25">
+              <div className="absolute bottom-0 left-0 right-0 h-2.5 bg-black/25">
                 <div className="h-full bg-white/85 transition-none" style={{ width: `${pctLeft}%` }} />
               </div>
             </button>

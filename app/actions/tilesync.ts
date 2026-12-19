@@ -22,6 +22,7 @@ import {
 
 const asInputJson = (value: unknown) => value as Prisma.InputJsonValue
 const VALID_MODES = new Set<TileSyncMode>(['rush', 'echo', 'hold', 'duel'])
+const RUSH_CAS_MAX_RETRIES = 8
 
 function makeSeed(): number {
   return randomInt(1, 2_147_483_646)
@@ -44,13 +45,15 @@ async function getTileSyncSession(sessionId: string) {
   const raw = session.boardState as TileSyncPublic | null
   return {
     players: session.players,
+    rawBoard: session.boardState,
     state: raw?.kind === 'tilesync' ? raw : null,
   }
 }
 
 async function persistBoard(sessionId: string, state: TileSyncPublic, recordFinalScores = false): Promise<TileSyncPublic> {
-  if (recordFinalScores && !state.scoresRecorded) {
-    const finalState: TileSyncPublic = { ...state, scoresRecorded: true }
+  const versioned: TileSyncPublic = { ...state, revision: (state.revision ?? 0) + 1 }
+  if (recordFinalScores && !versioned.scoresRecorded) {
+    const finalState: TileSyncPublic = { ...versioned, scoresRecorded: true }
     const scoreRows = finalState.assignments.map(a => ({
       playerId: a.playerId,
       points: finalState.scores[String(a.playerId)] ?? 0,
@@ -69,9 +72,9 @@ async function persistBoard(sessionId: string, state: TileSyncPublic, recordFina
 
   await prisma.gameSession.update({
     where: { id: sessionId },
-    data: { boardState: asInputJson(state) },
+    data: { boardState: asInputJson(versioned) },
   })
-  return state
+  return versioned
 }
 
 function buildRoundPayload(
@@ -88,8 +91,8 @@ function buildRoundPayload(
       rushDurationMs: RUSH_DURATION_MS,
       rushTargets: generateRushSchedule(playerIds, seed),
       rushClaimed: {},
-      rushStreaks: Object.fromEntries(playerIds.map(id => [String(id), 0])),
-      lastBanner: '90 seconds on the clock! Tap YOUR color & icon on any phone!',
+      rushStreaks: {},
+      lastBanner: '60 seconds! Tap YOUR color & icon (+1 pt) — dodge 💀 bombs (-1 pt)!',
     }
   }
   if (mode === 'echo') {
@@ -140,6 +143,7 @@ export async function startTileSyncMatch(sessionId: string, mode: TileSyncMode):
   const nextState: TileSyncPublic = {
     kind: 'tilesync',
     stateKey: randomUUID(),
+    revision: 0,
     mode,
     phase: 'playing',
     round: 1,
@@ -168,53 +172,70 @@ export async function resetTileSyncLobby(sessionId: string): Promise<TileSyncPub
 
 export async function claimRushTarget(sessionId: string, targetId: number): Promise<TileSyncPublic> {
   const actor = await requireRoomActor(sessionId)
-  const { state } = await getTileSyncSession(sessionId)
-  if (!state || state.mode !== 'rush' || state.phase !== 'playing') {
-    throw new Error('Rush Mode is not currently running.')
-  }
-  const target = (state.rushTargets ?? []).find(t => t.id === targetId)
-  if (!target) throw new Error('Target not found.')
-  if (actor.playerId !== null && actor.playerId !== target.phonePlayerId && !actor.isHost) {
-    throw new Error('Tap targets directly on the phone displaying them.')
+
+  for (let attempt = 0; attempt < RUSH_CAS_MAX_RETRIES; attempt++) {
+    const { state, rawBoard } = await getTileSyncSession(sessionId)
+    if (!state || state.mode !== 'rush' || state.phase !== 'playing') {
+      throw new Error('Rush Mode is not currently running.')
+    }
+    const target = (state.rushTargets ?? []).find(t => t.id === targetId)
+    if (!target) throw new Error('Target not found.')
+    if (actor.playerId !== null && actor.playerId !== target.phonePlayerId && !actor.isHost) {
+      throw new Error('Tap targets directly on the phone displaying them.')
+    }
+
+    const claimed = { ...(state.rushClaimed ?? {}) }
+    if (claimed[String(targetId)]) {
+      return state
+    }
+
+    const scores = { ...state.scores }
+    let delta: number
+    if (target.isHazard) {
+      // Bomb deducts 1 point from the phone owner (clamped at 0)
+      const victimKey = String(target.phonePlayerId)
+      delta = -1
+      scores[victimKey] = Math.max(0, (scores[victimKey] ?? 0) + delta)
+    } else {
+      // Flat +1 point to the owner of the tapped color
+      const ownerKey = String(target.ownerPlayerId)
+      delta = 1
+      scores[ownerKey] = (scores[ownerKey] ?? 0) + delta
+    }
+
+    claimed[String(targetId)] = {
+      ownerPlayerId: target.ownerPlayerId,
+      isHazard: !!target.isHazard,
+      delta,
+    }
+
+    const nextState: TileSyncPublic = {
+      ...state,
+      stateKey: randomUUID(),
+      revision: (state.revision ?? 0) + 1,
+      scores,
+      rushClaimed: claimed,
+    }
+
+    // Atomic Compare-And-Swap so simultaneous taps across phones never overwrite each other
+    const updated = await prisma.gameSession.updateMany({
+      where: {
+        id: sessionId,
+        status: 'active',
+        boardState: { equals: rawBoard as Prisma.InputJsonValue },
+      },
+      data: { boardState: asInputJson(nextState) },
+    })
+
+    if (updated.count > 0) {
+      return nextState
+    }
   }
 
-  const claimed = { ...(state.rushClaimed ?? {}) }
-  if (claimed[String(targetId)]) {
-    return state
-  }
-
-  const scores = { ...state.scores }
-  const streaks = { ...(state.rushStreaks ?? {}) }
-  const ownerKey = String(target.ownerPlayerId)
-
-  let delta: number
-  if (target.isHazard) {
-    const victimKey = String(actor.playerId ?? target.phonePlayerId)
-    delta = -10
-    scores[victimKey] = Math.max(0, (scores[victimKey] ?? 0) + delta)
-    streaks[victimKey] = 0
-  } else {
-    const nextStreak = (streaks[ownerKey] ?? 0) + 1
-    streaks[ownerKey] = nextStreak
-    const bonus = Math.min(10, Math.floor((nextStreak - 1) / 2) * 2)
-    delta = 10 + bonus
-    scores[ownerKey] = (scores[ownerKey] ?? 0) + delta
-  }
-
-  claimed[String(targetId)] = {
-    ownerPlayerId: target.ownerPlayerId,
-    isHazard: !!target.isHazard,
-    delta,
-  }
-
-  const nextState: TileSyncPublic = {
-    ...state,
-    stateKey: randomUUID(),
-    scores,
-    rushClaimed: claimed,
-    rushStreaks: streaks,
-  }
-  return persistBoard(sessionId, nextState)
+  // Fallback after max CAS retries: return freshest persisted state
+  const { state: latest } = await getTileSyncSession(sessionId)
+  if (!latest) throw new Error('Rush Mode is not currently running.')
+  return latest
 }
 
 export async function finishRushMatch(sessionId: string): Promise<TileSyncPublic> {
