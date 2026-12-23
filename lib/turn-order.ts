@@ -16,7 +16,6 @@ export type TurnOrderState = {
   entries: TurnOrderEntry[]
   activeIndex: number
   round: number
-  shuffleCount: number
 }
 
 export type RandomIntFn = (maxExclusive: number) => number
@@ -36,7 +35,6 @@ export function cryptoRandomInt(maxExclusive: number): number {
 
 export function shuffleOrder(
   players: PlayerInput[],
-  previousShuffleCount = 0,
   getRandomInt: RandomIntFn = cryptoRandomInt
 ): TurnOrderState {
   const entries: TurnOrderEntry[] = players.map(player => ({
@@ -54,8 +52,21 @@ export function shuffleOrder(
     entries,
     activeIndex: 0,
     round: 1,
-    shuffleCount: previousShuffleCount + 1,
   }
+}
+
+export function syncEntryNames(state: TurnOrderState, players: PlayerInput[]): TurnOrderState {
+  const namesById = new Map(players.map(player => [player.id, player.name.trim()]))
+  let changed = false
+  const entries = state.entries.map(entry => {
+    const nextName = namesById.get(entry.id)
+    if (nextName && nextName !== entry.name) {
+      changed = true
+      return { ...entry, name: nextName }
+    }
+    return entry
+  })
+  return changed ? { ...state, entries } : state
 }
 
 export function countActivePlayers(entries: TurnOrderEntry[]): number {
@@ -132,12 +143,21 @@ export function moveEntry(state: TurnOrderState, index: number, direction: -1 | 
 export function reverseOrder(state: TurnOrderState): TurnOrderState {
   if (state.entries.length <= 1) return state
   const entries = [...state.entries].reverse()
-  const activeIndex = entries.length - 1 - state.activeIndex
+
+  // Before any turn has advanced in Round 1, reversing starts from the new #1 non-skipped player.
+  if (state.round === 1 && state.activeIndex === 0) {
+    const firstActive = entries.findIndex(entry => !entry.skipped)
+    return {
+      ...state,
+      entries,
+      activeIndex: firstActive >= 0 ? firstActive : 0,
+    }
+  }
 
   return {
     ...state,
     entries,
-    activeIndex,
+    activeIndex: entries.length - 1 - state.activeIndex,
   }
 }
 

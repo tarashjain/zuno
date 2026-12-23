@@ -62,7 +62,7 @@ export default function Navbar() {
   useEffect(() => { setMobileOpen(false); setOpenCat(null) }, [pathname])
 
   useEffect(() => {
-    const desktop = window.matchMedia('(min-width: 1280px)')
+    const desktop = window.matchMedia('(min-width: 1536px)')
     const closeOnDesktop = () => { if (desktop.matches) setMobileOpen(false) }
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { setMobileOpen(false); setOpenCat(null) }
@@ -90,14 +90,14 @@ export default function Navbar() {
         className="sticky top-0 z-40 h-16 bg-[var(--surface)] shadow-sm md:bg-[var(--surface)]/95 md:backdrop-blur-md border-b border-[var(--border)] flex items-center px-4 md:px-6"
       >
         {/* Logo */}
-        <Link href="/" className="flex items-center gap-2 mr-6 flex-shrink-0" onClick={() => setOpenCat(null)}>
+        <Link href="/" className="flex items-center gap-2 mr-4 flex-shrink-0" onClick={() => setOpenCat(null)}>
           <span className="text-xl font-black tracking-tighter leading-none">
             ZU<span className="text-[var(--accent)]">N</span>O
           </span>
         </Link>
 
         {/* Desktop category nav */}
-        <div className="hidden xl:flex items-center gap-0.5 flex-1">
+        <div className="hidden 2xl:flex items-center gap-0.5 flex-1">
           {NAVBAR_CATEGORIES.map((cat) => {
             const catActive = cat.games.some(g => pathname === g.href || pathname.startsWith(`${g.href}/`))
             return (
@@ -166,7 +166,7 @@ export default function Navbar() {
         </div>
 
         {/* Desktop right side */}
-        <div className="hidden xl:flex items-center gap-2.5 ml-auto">
+        <div className="hidden 2xl:flex items-center gap-2.5 ml-auto">
           <Link
             href="/join"
             aria-current={pathname === '/join' ? 'page' : undefined}
@@ -230,7 +230,7 @@ export default function Navbar() {
         </div>
 
         {/* Mobile right: join shortcut + auth shortcut + hamburger */}
-        <div className="flex xl:hidden items-center gap-2 ml-auto">
+        <div className="flex 2xl:hidden items-center gap-2 ml-auto">
           <Link
             href="/join"
             className="text-sm font-bold text-[var(--accent)]"
@@ -259,7 +259,7 @@ export default function Navbar() {
       {/* Mobile drawer overlay */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 bg-black/60 z-30 xl:hidden"
+          className="fixed inset-0 bg-black/60 z-30 2xl:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
@@ -268,7 +268,7 @@ export default function Navbar() {
       <div
         id="mobile-navigation"
         aria-hidden={!mobileOpen}
-        className={`fixed top-16 right-0 h-[calc(100vh-64px)] w-80 max-w-[90vw] bg-[var(--surface)] shadow-2xl border-l border-[var(--border)] z-40 xl:hidden transition-transform duration-300 ease-out overflow-y-auto
+        className={`fixed top-16 right-0 h-[calc(100vh-64px)] w-80 max-w-[90vw] bg-[var(--surface)] shadow-2xl border-l border-[var(--border)] z-40 2xl:hidden transition-transform duration-300 ease-out overflow-y-auto
           ${mobileOpen ? 'visible translate-x-0' : 'invisible translate-x-full'}`}
       >
         <div className="p-4 space-y-1">

@@ -5,6 +5,14 @@ All notable changes to **Zuno** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 Every release updates `version` in `package.json`, which is displayed automatically in the global page footer.
 
+## [0.7.1] - 2026-12-23
+
+### Fixed
+- **Turn Order UX, Accessibility & Responsive Layout**:
+  - Updated desktop navbar breakpoint (`xl` → `2xl`) in `Navbar.tsx` so adding **Turn Order** never overflows or clips right-side controls on `1280px–1440px` viewports.
+  - Synced mid-game player name edits directly into the active turn list (`syncEntryNames`) without forcing a reshuffle or resetting the round, and kept Round 1 Turn 1 **Reverse** starting on the new `#1` player.
+  - Extracted `components/TurnOrderList.tsx` to keep both components concise, enlarged mobile row action buttons (`36px`) with responsive wrapping, auto-focused newly added player inputs on `Enter`, clarified active row label (`Now`), and tightened ARIA semantics (`aria-atomic`, `aria-current="step"`, unique button labels).
+
 ## [0.7.0] - 2026-12-23
 
 ### Added
