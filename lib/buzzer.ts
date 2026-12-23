@@ -62,6 +62,7 @@ export type BuzzerQueueEntry = {
 
 export type BuzzerPublic = {
   kind: 'buzzer'
+  revision?: number
   stateKey: string
   phase: BuzzerPhase
   questionNumber: number
@@ -193,14 +194,17 @@ export function insertBuzzOrdered(
   if (queue.some(q => q.playerId === entry.playerId || q.teamId === entry.teamId)) {
     return queue
   }
-  if (queue.length >= BUZZER_MAX_QUEUE) {
+  const combined = [...queue, entry]
+    .sort((a, b) => {
+      if (a.reactionMs !== b.reactionMs) return a.reactionMs - b.reactionMs
+      return a.serverReceivedMs - b.serverReceivedMs
+    })
+    .slice(0, BUZZER_MAX_QUEUE)
+
+  if (!combined.some(q => q.playerId === entry.playerId)) {
     return queue
   }
-  const combined = [...queue, entry].sort((a, b) => {
-    if (a.reactionMs !== b.reactionMs) return a.reactionMs - b.reactionMs
-    return a.serverReceivedMs - b.serverReceivedMs
-  })
-  return combined.slice(0, BUZZER_MAX_QUEUE)
+  return combined
 }
 
 export function clampReactionMs(
@@ -213,8 +217,8 @@ export function clampReactionMs(
     return serverElapsed
   }
   const rounded = Math.round(clientReactionMs)
-  // Allow client clock-compensated timing within a reasonable latency tolerance, preventing spoofed 1ms claims
-  const minAllowed = Math.max(1, serverElapsed - 1200)
-  const maxAllowed = serverElapsed + 400
+  // Keep clock-compensated tolerance tight (±250ms) so clients cannot spoof large timing advantages
+  const minAllowed = Math.max(1, serverElapsed - 250)
+  const maxAllowed = serverElapsed + 250
   return Math.max(minAllowed, Math.min(maxAllowed, rounded))
 }

@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { assignBuzzerPlayer, pressBuzzer } from '@/app/actions/buzzer'
 import { getTeamPalette, type BuzzerPublic } from '@/lib/buzzer'
 
@@ -35,6 +35,7 @@ export default function BuzzerPlayerView({
   onError: (msg: string | null) => void
 }) {
   const [buzzing, setBuzzing] = useState(false)
+  const pointerHandledRef = useRef(false)
 
   if (myPlayerId === null) {
     return (
@@ -51,7 +52,7 @@ export default function BuzzerPlayerView({
     boardState.settings.allowPlayerTeamPick && (boardState.phase === 'setup' || !myTeam)
 
   const memberCount = (teamId: string) =>
-    Object.values(boardState.playerTeams).filter(id => id === teamId).length
+    players.filter(p => boardState.playerTeams[String(p.id)] === teamId).length
 
   /* ─────────────────────────── TEAM PICKER (SETUP / UNASSIGNED) ─────────────────────────── */
   if (boardState.phase === 'setup' || !myTeam) {
@@ -83,7 +84,7 @@ export default function BuzzerPlayerView({
                     color: selected ? palette.text : '#111827',
                     borderColor: palette.bg,
                   }}
-                  className="rounded-2xl border-3 p-5 text-left transition-all active:scale-[0.98]"
+                  className="rounded-2xl border-2 p-5 text-left transition-all active:scale-[0.98]"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-black text-lg truncate">{team.name}</span>
@@ -132,7 +133,9 @@ export default function BuzzerPlayerView({
     const reactionMs =
       boardState.openedAtMs !== null ? Math.max(1, Math.round(syncedNow - boardState.openedAtMs)) : null
     try {
-      await onRun(() => pressBuzzer(sessionId, reactionMs))
+      await onRun(() =>
+        pressBuzzer(sessionId, reactionMs, boardState.questionNumber, boardState.openedAtMs)
+      )
     } catch (e) {
       onError(e instanceof Error ? e.message : 'Could not buzz in.')
     } finally {
@@ -202,30 +205,36 @@ export default function BuzzerPlayerView({
         className="rounded-2xl px-4 py-3 flex items-center justify-between gap-2 shadow-sm"
       >
         <div className="min-w-0">
-          <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-85">
-            Your Team
-          </p>
+          <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-85">Your Team</p>
           <p className="font-black text-lg truncate">{myTeam.name}</p>
         </div>
         <div className="text-right shrink-0">
-          <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-85">
-            Team Score
-          </p>
+          <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-85">Team Score</p>
           <p className="font-mono font-black text-2xl leading-none">{myTeam.score}</p>
         </div>
       </div>
 
-      {/* GIANT FULL-TOUCH BUZZER BUTTON */}
+      {/* GIANT FULL-TOUCH BUZZER BUTTON (supports instant pointer tap + keyboard/screen-reader click) */}
       <button
         type="button"
         disabled={!canBuzzNow}
-        onPointerDown={() => void handleBuzz()}
+        onPointerDown={() => {
+          pointerHandledRef.current = true
+          void handleBuzz()
+        }}
+        onClick={() => {
+          if (pointerHandledRef.current) {
+            pointerHandledRef.current = false
+            return
+          }
+          void handleBuzz()
+        }}
         style={{ backgroundColor: btnBg, borderColor: btnBorder, color: btnText }}
         className={`w-full min-h-[340px] rounded-3xl border-4 flex flex-col items-center justify-center p-6 text-center transition-all touch-none select-none ${
           canBuzzNow ? 'active:scale-[0.97] shadow-xl cursor-pointer' : 'cursor-default'
         }`}
       >
-        <span className={`text-7xl mb-3 ${canBuzzNow ? 'animate-bounce' : ''}`}>{icon}</span>
+        <span className={`text-7xl mb-3 ${canBuzzNow ? 'motion-safe:animate-bounce' : ''}`}>{icon}</span>
         <span className="text-3xl sm:text-4xl font-black tracking-tight">{title}</span>
         <span className="text-sm font-bold opacity-85 mt-3">{subtitle}</span>
       </button>

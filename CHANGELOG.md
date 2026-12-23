@@ -5,6 +5,16 @@ All notable changes to **Zuno** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 Every release updates `version` in `package.json`, which is displayed automatically in the global page footer.
 
+## [0.7.2] - 2026-12-23
+
+### Fixed
+- **Buzzer Concurrency, Security & UX Hardening**:
+  - Replaced unconditional `boardState` writes in `app/actions/buzzer.ts` with atomic Compare-And-Swap (`updateMany`) + retry loops and monotonic `revision` tracking, preventing dropped buzzes, overwritten team picks, and duplicate `Score` rows under concurrent load.
+  - Added `questionNumber`/`openedAtMs` guards on `pressBuzzer`, `expectedActivePlayerId` confirmation on `judgeBuzzer`, tighter `±250ms` reaction-time clamping, and sort-before-truncate queue insertion (`lib/buzzer.ts`).
+  - Added phase guards on setup/team-pick/score-adjust actions, cleared `undoStack` on setup/lobby transitions, replaced prior Buzzer `Score` rows cleanly when finishing after re-entering from Game Over, counted only populated teams for `allTeamsLockedOut`, and preserved unrecorded Buzzer scores when ending via header `End Game`.
+  - Re-checked room player cap and duplicate names inside `joinSession`'s transaction to close join TOCTOU races.
+  - Fixed Screen Wake Lock lifecycle/re-acquisition and stale-poll overwrites in `BuzzerBoard`, added Game Over tie handling, fixed active-player team counts, keyboard/screen-reader buzzing, and `border-2` styling in `BuzzerPlayerView`, reused a gesture-unlocked `AudioContext` (`lib/buzzer-audio.ts`), and split `BuzzerHostView` into `BuzzerHostSetup` and `BuzzerHostConsole` with Finish confirmation and explicit `Wrong & Reopen Fresh`.
+
 ## [0.7.1] - 2026-12-23
 
 ### Fixed

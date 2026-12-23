@@ -153,9 +153,27 @@ export async function joinSession(
   if (existing) return { ok: false, reason: `"${name}" is already in this game — pick a different name.` }
 
   let player: { id: number }
+  let joinError: string | null = null
   try {
     const signToken = createPlayerTokenSigner(sessionId)
     player = await prisma.$transaction(async tx => {
+      if (typeof tx.sessionPlayer?.count === 'function') {
+        const currentCount = await tx.sessionPlayer.count({ where: { sessionId } })
+        if (currentCount >= maxPlayers) {
+          joinError = `This room already has the maximum of ${maxPlayers} players.`
+          throw new Error(joinError)
+        }
+      }
+      if (typeof tx.sessionPlayer?.findFirst === 'function') {
+        const dup = await tx.sessionPlayer.findFirst({
+          where: { sessionId, guestName: { equals: name, mode: 'insensitive' } },
+          select: { id: true },
+        })
+        if (dup) {
+          joinError = `"${name}" is already in this game — pick a different name.`
+          throw new Error(joinError)
+        }
+      }
       const joined = await tx.sessionPlayer.create({ data: { sessionId, guestName: name }, select: { id: true } })
       cookies().set(playerCookieName(sessionId), signToken(joined.id), {
         path: '/',
@@ -167,7 +185,7 @@ export async function joinSession(
       return joined
     })
   } catch {
-    return { ok: false, reason: 'Could not join the room. Please try again later.' }
+    return { ok: false, reason: joinError ?? 'Could not join the room. Please try again later.' }
   }
 
   revalidatePath(`/room/${sessionId}`)
@@ -256,6 +274,75 @@ export async function startSession(sessionId: string): Promise<{ ok: boolean; re
 export async function endGameSession(sessionId: string): Promise<{ ok: boolean; reason?: string }> {
   const { room } = await requireRoomHost(sessionId)
   if (room.status !== 'active') return { ok: false, reason: 'This game is not active.' }
+
+  if (room.game?.slug === 'buzzer') {
+    const full = await prisma.gameSession.findUnique({
+      where: { id: sessionId },
+      select: {
+        boardState: true,
+        players: { select: { id: true } },
+      },
+    })
+    const buzzer = full?.boardState as {
+      kind?: string
+      revision?: number
+      scoresRecorded?: boolean
+      questionNumber?: number
+      teams?: { id: string; name: string; score: number }[]
+      playerTeams?: Record<string, string>
+      playerScores?: Record<string, number>
+    } | null
+
+    if (buzzer?.kind === 'buzzer' && !buzzer.scoresRecorded) {
+      const players = full?.players ?? []
+      const scoreRows = players.map(p => {
+        const tid = buzzer.playerTeams?.[String(p.id)]
+        const team = buzzer.teams?.find(t => t.id === tid)
+        return {
+          playerId: p.id,
+          points: team?.score ?? buzzer.playerScores?.[String(p.id)] ?? 0,
+          round: Math.max(1, buzzer.questionNumber ?? 1),
+          notes: team ? `buzzer:${team.name}` : 'buzzer',
+        }
+      })
+      const finalBoard = {
+        ...buzzer,
+        revision: (buzzer.revision ?? 0) + 1,
+        phase: 'over',
+        openedAtMs: null,
+        queue: [],
+        lockedOutTeamIds: [],
+        canUndo: false,
+        scoresRecorded: true,
+      }
+
+      const endedCount = await prisma.$transaction(async tx => {
+        const updated = await tx.gameSession.updateMany({
+          where: { id: sessionId, status: 'active' },
+          data: { status: 'completed', boardState: finalBoard as never },
+        })
+        if (!updated.count) return 0
+        if (players.length > 0 && typeof tx.score?.deleteMany === 'function') {
+          await tx.score.deleteMany({
+            where: {
+              playerId: { in: players.map(p => p.id) },
+              notes: { startsWith: 'buzzer' },
+            },
+          })
+        }
+        if (scoreRows.length > 0) {
+          await tx.score.createMany({ data: scoreRows })
+        }
+        return updated.count
+      })
+      if (!endedCount) return { ok: false, reason: 'This game has already ended.' }
+
+      revalidatePath(`/room/${sessionId}`)
+      revalidatePath(`/room/${sessionId}/play`)
+      revalidatePath('/history')
+      return { ok: true }
+    }
+  }
 
   const ended = await prisma.gameSession.updateMany({
     where: { id: sessionId, status: 'active' },
