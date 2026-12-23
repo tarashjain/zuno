@@ -154,6 +154,15 @@ export default function Navbar() {
             <span>🔔</span>
             Buzzer
           </Link>
+          <Link
+            href="/turn-order"
+            onClick={() => setOpenCat(null)}
+            aria-current={pathname === '/turn-order' ? 'page' : undefined}
+            className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${pathname === '/turn-order' ? 'bg-[var(--surface2)] text-[var(--accent)]' : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface2)]'}`}
+          >
+            <span>🔀</span>
+            Turn Order
+          </Link>
         </div>
 
         {/* Desktop right side */}
@@ -327,6 +336,16 @@ export default function Navbar() {
           >
             <span>🔔</span>
             Buzzer
+          </Link>
+
+          <Link
+            href="/turn-order"
+            onClick={() => setMobileOpen(false)}
+            aria-current={pathname === '/turn-order' ? 'page' : undefined}
+            className={`flex items-center gap-2 px-3 py-3 rounded-xl font-semibold transition-colors ${pathname === '/turn-order' ? 'bg-[var(--surface2)] text-[var(--accent)]' : 'hover:bg-[var(--surface2)]'}`}
+          >
+            <span>🔀</span>
+            Turn Order
           </Link>
 
           <div className="border-t border-[var(--border)] my-3" />

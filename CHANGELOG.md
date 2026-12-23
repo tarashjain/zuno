@@ -5,6 +5,14 @@ All notable changes to **Zuno** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 Every release updates `version` in `package.json`, which is displayed automatically in the global page footer.
 
+## [0.7.0] - 2026-12-23
+
+### Added
+- **Turn Order (`/turn-order`)**: Added a local **Turn Order** tool placed directly beside **Buzzer** in the desktop and mobile navigation bar:
+  - Supports **2–20 players** with individual name inputs and unbiased cryptographic Fisher-Yates shuffling (`lib/turn-order.ts`).
+  - Includes a live **Now Playing** tracker with **Next Turn** / **Previous** controls, round counter, and **Up next** preview.
+  - Supports **Reshuffle**, **Reverse**, **Move Up / Down**, and **Skip / Unskip** adjustments while keeping the active turn synced.
+
 ## [0.6.3] - 2026-12-19
 
 ### Fixed
