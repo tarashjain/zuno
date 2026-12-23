@@ -1,0 +1,77 @@
+.shuffleIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: linear-gradient(145deg, #fff, var(--paper));
+  box-shadow: 0 8px 20px #0f0e170a;
+  font-size: 1.5rem;
+  animation: icon-glide 850ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.progress {
+  width: 120px;
+  height: 2.5px;
+  margin: 14px auto 0;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e8430a1f;
+}
+
+.progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  animation: progress 880ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.shufflingRow {
+  animation: card-glide 560ms cubic-bezier(0.22, 1, 0.36, 1) infinite alternate;
+}
+
+.spotlightReveal {
+  animation: spotlight-reveal 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rowReveal {
+  animation: row-reveal 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes icon-glide {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-4px) scale(1.04); }
+}
+
+@keyframes progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes card-glide {
+  0% { opacity: 0.55; transform: translateY(-2px); }
+  100% { opacity: 0.92; transform: translateY(2px); }
+}
+
+@keyframes spotlight-reveal {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes row-reveal {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shuffleIcon,
+  .progress span,
+  .shufflingRow,
+  .spotlightReveal,
+  .rowReveal {
+    animation: none;
+  }
+}

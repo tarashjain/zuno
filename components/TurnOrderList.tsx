@@ -1,15 +1,20 @@
 'use client'
 
+import styles from '@/components/TurnOrder.module.css'
 import {
   MAX_PLAYERS,
   canGoPrevious,
   countActivePlayers,
   getNextActiveIndex,
+  type TurnOrderEntry,
   type TurnOrderState,
 } from '@/lib/turn-order'
 
 type TurnOrderListProps = {
   order: TurnOrderState | null
+  isShuffling: boolean
+  previewEntries: TurnOrderEntry[]
+  revealKey: number
   rosterChanged: boolean
   allNamed: boolean
   onShuffle: () => void
@@ -22,6 +27,9 @@ type TurnOrderListProps = {
 
 export default function TurnOrderList({
   order,
+  isShuffling,
+  previewEntries,
+  revealKey,
   rosterChanged,
   allNamed,
   onShuffle,
@@ -41,7 +49,38 @@ export default function TurnOrderList({
       aria-label="Turn sequence"
       className="lg:sticky lg:top-24 bg-[var(--surface2)] border border-[var(--border)] rounded-3xl p-5 sm:p-8"
     >
-      {!order ? (
+      {isShuffling ? (
+        <div aria-live="polite" aria-atomic="true">
+          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-6 text-center mb-5">
+            <div className={styles.shuffleIcon} aria-hidden="true">🔀</div>
+            <p className="mt-3 text-xs font-bold uppercase tracking-[0.22em] text-[var(--accent)]">
+              Shuffling Order
+            </p>
+            <h2 className="mt-1 text-2xl font-extrabold tracking-tight">Dealing the lineup…</h2>
+            <div className={styles.progress} aria-hidden="true">
+              <span />
+            </div>
+          </div>
+
+          <ol className="space-y-2" aria-label="Shuffling preview">
+            {previewEntries.map((entry, index) => (
+              <li
+                key={entry.id}
+                style={{ animationDelay: `${Math.min(index * 45, 270)}ms` }}
+                className={`${styles.shufflingRow} flex items-center gap-2.5 rounded-2xl px-3.5 py-3 bg-[var(--surface)] border border-[var(--border)]`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold tabular-nums shrink-0 bg-[var(--surface2)] text-[var(--muted)]"
+                >
+                  {index + 1}
+                </span>
+                <span className="font-bold text-sm truncate text-[var(--ink)]">{entry.name}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : !order ? (
         <div className="py-12 text-center">
           <p className="text-4xl mb-4" aria-hidden="true">🔀</p>
           <h2 className="text-2xl font-bold tracking-tight">Ready when you are.</h2>
@@ -66,7 +105,8 @@ export default function TurnOrderList({
           )}
 
           <div
-            className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 text-center mb-5"
+            key={`spotlight-${revealKey}`}
+            className={`${styles.spotlightReveal} bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 text-center mb-5`}
             aria-live="polite"
             aria-atomic="true"
           >
@@ -153,9 +193,10 @@ export default function TurnOrderList({
               const isCurrent = activeCount > 0 && index === order.activeIndex
               return (
                 <li
-                  key={entry.id}
+                  key={`${revealKey}-${entry.id}`}
                   aria-current={isCurrent ? 'step' : undefined}
-                  className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 border transition-colors ${
+                  style={{ animationDelay: `${Math.min(index * 40, 400)}ms` }}
+                  className={`${styles.rowReveal} flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 border transition-colors ${
                     isCurrent
                       ? 'bg-[var(--cream)] border-[var(--accent)] shadow-sm'
                       : 'bg-[var(--surface)] border-[var(--border)]'

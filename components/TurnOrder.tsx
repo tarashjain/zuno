@@ -13,20 +13,29 @@ import {
   syncEntryNames,
   toggleSkip,
   type PlayerInput,
+  type TurnOrderEntry,
   type TurnOrderState,
 } from '@/lib/turn-order'
 
 const COLORS = ['#e8430a', '#62745c', '#b38a51', '#77738e', '#b66c70', '#507f89']
+const SHUFFLE_STEP_DELAYS_MS = [140, 320, 560]
+const SHUFFLE_DURATION_MS = 880
 
 export default function TurnOrder() {
   const nextId = useRef(3)
   const inputRefs = useRef<Map<number, HTMLInputElement>>(new Map())
   const pendingFocusId = useRef<number | null>(null)
+  const shufflingRef = useRef(false)
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([])
+
   const [players, setPlayers] = useState<PlayerInput[]>([
     { id: 1, name: '' },
     { id: 2, name: '' },
   ])
   const [order, setOrder] = useState<TurnOrderState | null>(null)
+  const [isShuffling, setIsShuffling] = useState(false)
+  const [previewEntries, setPreviewEntries] = useState<TurnOrderEntry[]>([])
+  const [revealKey, setRevealKey] = useState(0)
 
   useEffect(() => {
     if (pendingFocusId.current === null) return
@@ -34,6 +43,11 @@ export default function TurnOrder() {
     pendingFocusId.current = null
     target?.focus()
   }, [players.length])
+
+  useEffect(() => () => {
+    for (const timer of timersRef.current) clearTimeout(timer)
+    timersRef.current = []
+  }, [])
 
   const allNamed = players.length >= MIN_PLAYERS && players.every(player => player.name.trim().length > 0)
 
@@ -63,8 +77,37 @@ export default function TurnOrder() {
   }
 
   function handleShuffle() {
-    if (!allNamed) return
-    setOrder(shuffleOrder(players))
+    if (!allNamed || shufflingRef.current) return
+    const finalOrder = shuffleOrder(players)
+
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setOrder(finalOrder)
+      setRevealKey(key => key + 1)
+      return
+    }
+
+    shufflingRef.current = true
+    setIsShuffling(true)
+    setPreviewEntries(shuffleOrder(players).entries)
+
+    const scheduled: ReturnType<typeof setTimeout>[] = SHUFFLE_STEP_DELAYS_MS.map(delay =>
+      setTimeout(() => {
+        setPreviewEntries(shuffleOrder(players).entries)
+      }, delay)
+    )
+
+    scheduled.push(
+      setTimeout(() => {
+        timersRef.current = []
+        shufflingRef.current = false
+        setOrder(finalOrder)
+        setPreviewEntries([])
+        setIsShuffling(false)
+        setRevealKey(key => key + 1)
+      }, SHUFFLE_DURATION_MS)
+    )
+
+    timersRef.current = scheduled
   }
 
   return (
@@ -85,9 +128,10 @@ export default function TurnOrder() {
       </header>
 
       <div className="grid lg:grid-cols-[1fr_1.15fr] gap-6 items-start">
-        <section
+        <fieldset
+          disabled={isShuffling}
           aria-labelledby="players-heading"
-          className="min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-5 sm:p-8 shadow-sm"
+          className="min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-5 sm:p-8 shadow-sm disabled:cursor-wait"
         >
           <div className="flex items-center justify-between gap-3 mb-6">
             <h2 id="players-heading" className="text-xl font-bold">Who&apos;s playing?</h2>
@@ -147,10 +191,10 @@ export default function TurnOrder() {
           <button
             type="button"
             onClick={handleShuffle}
-            disabled={!allNamed}
-            className="mt-5 w-full rounded-2xl bg-[var(--accent)] text-white font-bold py-4 hover:brightness-110 transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
+            disabled={!allNamed || isShuffling}
+            className="mt-5 w-full rounded-2xl bg-[var(--accent)] text-white font-bold py-4 hover:brightness-110 transition-all motion-reduce:transition-none active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            {order ? 'Reshuffle Turn Order ↻' : 'Shuffle Turn Order →'}
+            {isShuffling ? 'Shuffling players…' : order ? 'Reshuffle Turn Order ↻' : 'Shuffle Turn Order →'}
           </button>
 
           <p className="mt-3 text-xs text-[var(--muted)] text-center">
@@ -160,10 +204,13 @@ export default function TurnOrder() {
                 ? 'Player list changed — shuffle to include updates.'
                 : 'Uses cryptographic randomness for an unbiased draw.'}
           </p>
-        </section>
+        </fieldset>
 
         <TurnOrderList
           order={order}
+          isShuffling={isShuffling}
+          previewEntries={previewEntries}
+          revealKey={revealKey}
           rosterChanged={rosterChanged}
           allNamed={allNamed}
           onShuffle={handleShuffle}

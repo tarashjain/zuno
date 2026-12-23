@@ -5,6 +5,11 @@ All notable changes to **Zuno** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 Every release updates `version` in `package.json`, which is displayed automatically in the global page footer.
 
+## [0.7.3] - 2026-12-23
+
+### Added
+- **Turn Order Shuffle Transition Animation**: Added a smooth, decelerating shuffle transition (`components/TurnOrder.module.css`) when clicking **Shuffle Turn Order** or **Reshuffle** — players glide through a settling preview with a progress hairline, followed by a staggered reveal of the **Now Playing** spotlight and numbered lineup, with duplicate-click guards, timer cleanup on unmount, and `prefers-reduced-motion` support.
+
 ## [0.7.2] - 2026-12-23
 
 ### Fixed
